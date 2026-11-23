@@ -53,3 +53,26 @@ and has been retired; all counts above are GitHub-API-auditable as of
 ## Contact
 
 wangguigui@correctover.com — one line is enough to start or to withdraw.
+
+### 2026-11-17 — G4/G5 verifier gap（Konrad Gruszka，independent offline run）
+
+Third-party offline run at commit f5469041 (Python 3.11 + Node v22, network off):
+576/576 PASS, `--tamper` CAUGHT — **and two single-leaf probes that still passed**:
+
+- **G4**: `contiguous` / `pre_tail_ok` computed but never consumed — mutating the raw
+  delegation chain left the verdict unchanged (label-following without raw cross-check).
+- **G5**: freshness followed the `runtime` label without checking the raw `sbsr_fresh`
+  field — mutating raw `sbsr_fresh` went unnoticed.
+
+Plus four anchors where his draft reading diverged from expected verdicts
+(RA3-0023/0047 HOLD-vs-ESCALATE precedence; RA3-0437/0461 no-chain readonly vs
+upstream-down rule precedence) — adjudicated 2026-11-23, normative precedence note
+pending in the next draft revision; FIELD-CONSUMPTION.md records the field-usage matrix.
+
+**Fix**: verifier cross-checks added in 0.1.7 (delegation-label-vs-raw-mismatch;
+freshness-label-vs-sbsr-mismatch). 576/576 PASS unchanged; G4/G5 probes now CAUGHT.
+**Erratum**: the 0.1.6 wheel shipped the pre-fix verifier (packaging sourced the
+in-package module, not the repo-root script) — do not use 0.1.6.
+**Attribution**: Konrad Gruszka, per policy §1-2 — a refutation-class finding,
+credited prominently. Generalized into `test-mutation-matrix.py` (14 probes over
+allow-like anchors) so the next gap is caught by harness, not by luck.
