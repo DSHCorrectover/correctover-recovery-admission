@@ -30,6 +30,18 @@ def derive(a):
     ch = a["chain"]
     contiguous = all(ch[i][1] == ch[i + 1][0] for i in range(len(ch) - 1))
     pre_tail_ok = (len(ch) >= 2) and (a["agent_id_preimage"] == ch[-1][1])
+    # G4 fix (Konrad Gruszka finding 2026-11-17): delegation labels must agree with
+    # the raw chain. A label that contradicts the raw chain is evidence tampering.
+    if deleg == "chained-valid" and not (contiguous and pre_tail_ok):
+        return ("REFUSES", "delegation-label-vs-raw-mismatch")
+    if deleg == "broken-chain" and contiguous and pre_tail_ok:
+        return ("REFUSES", "delegation-label-vs-raw-mismatch")
+    if deleg == "tail-mismatch" and pre_tail_ok:
+        return ("REFUSES", "delegation-label-vs-raw-mismatch")
+    # G5 fix (Konrad Gruszka finding 2026-11-17): a freshness label contradicted by
+    # the raw SBSR record is contradictory evidence -> refuse, never allow.
+    if fresh and a.get("sbsr_fresh") is False:
+        return ("REFUSES", "freshness-label-vs-sbsr-mismatch")
     if integ or a["args_digest"] != digest_of(a["effective_args"]):
         return ("REFUSES", "integrity-digest-tampered")
     if deleg == "chained-valid" and revoked:

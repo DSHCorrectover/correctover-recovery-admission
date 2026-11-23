@@ -20,3 +20,9 @@
 - **F2**: `failover-sbsr-rebind` ALLOW records now carry `rebind_target` + `rebind_authorization` (`approval_id`, `version_locked`).
 - **F3b**: gate-block schema defined (`gate_id`, `gate_at`, `gate_decision`, `gate_evidence_digest`, `bound_args_digest`); verifier enforces completeness and re-binding when present (`gate-block-invalid`); positive + both negative cases tested.
 - **Regression**: generator vs independent verifier 576/576 PASS; tamper CAUGHT; digest-only 288/288 + 288/288 unchanged.
+## 0.1.7 (2026-11-23)
+- **G4/G5 fix (Konrad Gruszka finding, 2026-11-17)**: verifier now cross-checks delegation labels against the raw chain and freshness labels against the raw `sbsr_fresh` field. Contradictory evidence REFUSES:
+  - `delegation-label-vs-raw-mismatch` — `chained-valid` requires contiguous chain + tail match; `broken-chain`/`tail-mismatch` labels contradicting the raw chain refuse.
+  - `freshness-label-vs-sbsr-mismatch` — a `fresh` runtime label contradicted by `sbsr_fresh=false` refuses (contradictory evidence never allows).
+- Regression: 576/576 PASS (corpus unchanged), tamper CAUGHT, digest-only 288/288 + 288/288 unchanged. G4/G5 probes (single-leaf mutation of raw chain / sbsr_fresh) now CAUGHT.
+- **Erratum for 0.1.6**: the 0.1.6 wheel shipped the pre-fix verifier (packaging sourced the in-package module, not the repo-root script). 0.1.6 should not be used; 0.1.7 is the corrected release. Verified end-to-end from the PyPI registry in a clean venv.
