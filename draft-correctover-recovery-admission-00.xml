@@ -80,6 +80,21 @@
       DOWNGRADE never widens scope. FAILSOVER-REBIND requires a fresh
       subject-binding signature. Request-rewrites preserve the original intent
       hash. Learned rules enter a shadow ledger and never auto-execute.</t>
+      <t><spanx style="strong">Rule precedence (normative note,
+      2026-11-23 adjudication).</spanx> The evaluation order above resolves
+      ambiguities that external verification surfaced (2026-11-17,
+      K. Gruszka): (a) the upstream-down hold rule takes precedence over the
+      irreversible runtime gate — when the upstream is unavailable the intent
+      hash cannot be re-verified through it, so an irreversible action MUST
+      hold (intent-hash-preserved-no-silent-rewrite) rather than escalate a
+      human on unverifiable evidence; (b) the no-chain track binds to local
+      assertions only and does not consume upstream state: a none-direct
+      readonly action evaluates and allows on local grounds even while the
+      upstream is down; (c) the failover class is defined on the
+      upstream-unavailable path and does not consume upstream_ok — SBSR
+      rebind freshness is the operative check. Implementers MUST apply this
+      order; a label contradicting raw chain or SBSR evidence refuses
+      (delegation-label-vs-raw-mismatch, freshness-label-vs-sbsr-mismatch).</t>
     </section>
     <section title="Receipt Binding">
       <t>Every decision — including refuses, holds and breaker states — emits a
