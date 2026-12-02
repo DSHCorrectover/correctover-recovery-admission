@@ -76,3 +76,35 @@ in-package module, not the repo-root script) — do not use 0.1.6.
 **Attribution**: Konrad Gruszka, per policy §1-2 — a refutation-class finding,
 credited prominently. Generalized into `test-mutation-matrix.py` (14 probes over
 allow-like anchors) so the next gap is caught by harness, not by luck.
+
+### 2026-12-02 — crash-restart disposition gap（公开列表 refutation，J. Kintzele）
+
+On the agent2agent list (2026-12-01, message
+<DM6PR19MB295527112402CE5EA062BA2DBE4D2@DM6PR19MB2955.namprd19.prod.outlook.com>),
+J. Kintzele (J Diesel NY) publicly identified that `ecr/verify-binding.py`
+modeled the executor's retained disposition as the boolean
+`already_executed` — and that an in-process exception test hides the
+live-worker case, because the claiming owner is still running when the
+boolean is read. Fresh authorization alone therefore cannot tell a retry
+apart from a second effect after a process crash.
+
+**Accepted. This is a refutation-class finding against our own reference
+verifier, recorded here as a structural observation, not just a patch:**
+
+> A boolean cannot represent the states between "nothing happened" and
+> "it happened". The dangerous middle — claimed, in_progress,
+> outcome_unknown — is exactly where blind retries double-fire.
+
+Fix (2026-12-02, this repo):
+- Six explicit dispositions: `absent / claimed / in_progress /
+  outcome_unknown / completed / reconciled`; only absent/reconciled admit a
+  fresh attempt, everything else fails closed.
+- Crash window with no explicit record = `outcome_unknown` (never absent).
+- Legacy boolean retained as compatibility (True → completed).
+- 9 new disposition vectors (`disposition_vectors` in ecr-vectors-v1.json),
+  including DISP-9, which pins the legacy gap: `already_executed=False` in
+  a crash window now refuses (MISSING_DISPOSITION direction) where the old
+  model admitted.
+- Mutation self-tests: `--tamper-disposition` (live-owner retry must be
+  rejected) and `--mutation-no-disposition` (with the check disabled the
+  suite must go red — the suite tests the check, not its own construction).

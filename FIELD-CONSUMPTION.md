@@ -24,3 +24,25 @@ independent reviewers don't re-litigate "unused field" findings (cf. G4/G5, Konr
 `test-mutation-matrix.py` — 14 probes over allow-like anchors. Silent results are
 audited against this matrix, not auto-failed: a silent mutation is a FAIL only if the
 field is consumed per this document. G4/G5 regression cases included.
+
+## ECR receipt fields (ecr/ suite, 2026-12-02)
+
+1. **executor_disposition** (absent/claimed/in_progress/outcome_unknown/
+   completed/reconciled): consumed by ALL recovery-attempt classes. Only
+   absent/reconciled allow; claimed/in_progress/outcome_unknown/completed
+   refuse. Silent-mutation red line: disabling this check must turn the
+   disposition suite red (`--mutation-no-disposition`).
+2. **already_executed (legacy boolean)**: compatibility only — maps to
+   `completed`. NOT consumed as a decision field on its own; a receipt
+   carrying only the boolean in a crash window fails closed
+   (treated as outcome_unknown, DISP-9).
+3. **crash_window**: consumed as the fail-closed trigger when no explicit
+   disposition is present (DISP-9). Not consumed when
+   executor_disposition is explicit.
+4. **owner_alive**: descriptive on claimed/in_progress/outcome_unknown
+   anchors (evidence for the reason code); the refusal direction does not
+   depend on it (all three states refuse regardless — fail-closed by
+   construction).
+5. **request_digest_matches**: descriptive on completed anchors —
+   distinguishes replay (same digest) from NONCE_CONFLICT (same nonce,
+   different digest). Both refuse; the field explains, it does not decide.

@@ -26,3 +26,24 @@
   - `freshness-label-vs-sbsr-mismatch` — a `fresh` runtime label contradicted by `sbsr_fresh=false` refuses (contradictory evidence never allows).
 - Regression: 576/576 PASS (corpus unchanged), tamper CAUGHT, digest-only 288/288 + 288/288 unchanged. G4/G5 probes (single-leaf mutation of raw chain / sbsr_fresh) now CAUGHT.
 - **Erratum for 0.1.6**: the 0.1.6 wheel shipped the pre-fix verifier (packaging sourced the in-package module, not the repo-root script). 0.1.6 should not be used; 0.1.7 is the corrected release. Verified end-to-end from the PyPI registry in a clean venv.
+
+## Independent verification
+
+### 2026-12-02 — J. Kintzele (J Diesel NY), public standards-list refutation
+
+- **Scope**: public technical review of the ECR recovery-admission model on
+  the agent2agent list (messages 2026-12-01), including a concrete mapping
+  from their GRACE draft and MBX-RECEIPT-v1 executor store design onto our
+  RA3-0019 questions.
+- **Finding (refutation-class, against ecr/verify-binding.py)**: the
+  boolean `already_executed` model hides the live-worker case; an
+  in-process exception test cannot distinguish a legitimate retry from a
+  second effect across a process crash. Full message:
+  <DM6PR19MB295527112402CE5EA062BA2DBE4D2@DM6PR19MB2955.namprd19.prod.outlook.com>.
+- **Disposition**: accepted in full. Six-state executor disposition
+  implemented (absent/claimed/in_progress/outcome_unknown/completed/
+  reconciled), fail-closed; 9 disposition vectors added; two mutation
+  self-tests added (`--tamper-disposition`, `--mutation-no-disposition`).
+  Details and rationale: VERIFIED_BY.md "crash-restart disposition gap".
+- **Attribution scope per VERIFIED_BY.md**: attribution says the finding
+  was reported honestly and publicly; no endorsement implied by either side.
