@@ -47,3 +47,111 @@
   Details and rationale: VERIFIED_BY.md "crash-restart disposition gap".
 - **Attribution scope per VERIFIED_BY.md**: attribution says the finding
   was reported honestly and publicly; no endorsement implied by either side.
+
+## 0.2.0 (2026-12-04) — two-axis verifier; fail-closed reading applied to our own suite
+
+Corpus revision `v0.2.0`. Scope: `ecr/` only. The RA 576 suite is unchanged
+(576/576 PASS, tamper CAUGHT, digest-only 288/288 + 288/288), and so is the
+shipped `recovery-admission` package.
+
+### Independent verification — B. Zambo, second read (read-only, not executed)
+
+- **Scope**: independent re-read of the ECR recovery-admission model after the
+  2026-12-02 six-state change. He recomputed the receipt JSON hashes (agreement
+  on the digests) and re-derived the two-axis counts: **14/17 agreement, 3
+  divergent** — ECR-8, DISP-1, DISP-5.
+- **His description of the divergence**: one shape — `verify-binding` judged
+  IN_SCOPE while disposition was not established. He agrees with the
+  fail-closed reading.
+- **His classification of `owner_alive`**: same class as `retry_safe` — a
+  carried field that can be changed, and can contradict the declared
+  disposition, without changing the verdict. A binding that is not checked.
+- **His observation on our coupling**: non-empty `unestablished` reported as
+  "not checked" degraded the *reported* result for ECR-3..7 — model separated,
+  derivation coupled. Verdict unaffected; a next-round reader would trip on it.
+- **Boundary he drew explicitly**: the 34/34 run is ours, he read without
+  executing; the upstream 576/576 and 8/8+9/9 are also our reports, because
+  the harness is a reimplementation rather than an execution of upstream.
+- **Disposition**: all three divergences accepted. He has said he will re-run
+  his second read against the new pin.
+
+### Fixes — three distinct gaps, not one shape
+
+Reading the receipts showed the three divergences are three different defects,
+not one shape:
+
+- **ECR-8**: the receipt carried only the four digest fields and **no
+  disposition field at all**; `disposition_of` fell through to `absent` and
+  admitted. An unchecked axis read as a passed axis — the same rule we argued
+  for publicly on 2026-12-01 (non-omissible `unestablished`), violated by our
+  own verifier. Now carries an explicit `executor_disposition` +
+  `completeness_scope`; **the verdict changes** (IN_SCOPE → IN_SCOPE only via
+  the explicit path).
+- **DISP-1**: `absent` with **no `completeness_scope`**. Absence is an
+  assertion about a domain; "nothing in host B" proves nothing about host A.
+  Scope now required and consumed.
+- **DISP-5**: `reconciled` with **no reconciliation evidence**. The threshold
+  for `reconciled` must be higher than for `absent`; the executor asserting
+  "reconciled" is not external evidence. `reconciliation_evidence_digest` now
+  required.
+
+### Structural change — two axes, independent verdicts
+
+`binding_axis()` / `disposition_axis()` / `decide()`. Each axis reports its own
+verdict (`PASS`/`FAIL`, `ADMIT`/`NOT_ADMITTED`/`NOT_CHECKED`); `decide()`
+returns `(decision, deciding_reason, binding_verdict, disposition_verdict)`.
+Either axis failing is OUT_OF_SCOPE, but the reason must name the axis that
+decided. v1 short-circuited disposition before binding, so anchors that failed
+on binding were reported as disposition failures.
+
+`NOT_CHECKED` is a distinct value, not a synonym for either pass or refuse.
+
+`owner_alive` becomes load-bearing: `claimed`/`in_progress` require `true`,
+`outcome_unknown` requires `false`, contradiction or absence refuses.
+
+### Negative anchors added (DISP-10..13)
+
+None of these changes an existing verdict. Their purpose is to make the new
+checks load-bearing — delete a check and the suite must go red:
+
+- `DISP-10` `absent` without `completeness_scope` → OUT_OF_SCOPE
+- `DISP-11` `reconciled` without `reconciliation_evidence_digest` → OUT_OF_SCOPE
+- `DISP-12` disposition entirely undeclared → OUT_OF_SCOPE (`NOT_CHECKED`)
+- `DISP-13` `claimed` + `owner_alive=false` → OUT_OF_SCOPE
+
+### Self-tests
+
+`--tamper` / `--tamper-disposition` / `--tamper-scope` (new) /
+`--mutation-no-disposition` — all must stay CAUGHT / RED.
+
+### Reproducibility
+
+`ecr/ecr-vectors-v1.json` is byte-unchanged (sha256
+`6d1e9462c7d48f071c8701fdb95c4b33b17505be1211bd9d615bb68fb0d834ec`). v1 verdicts
+remain reproducible at tag `v0.1.6` with the verifier as it stood then.
+`verify-binding.py` reads v2 only; there is no `--suite` switch, because
+replaying v1 vectors under v2 semantics is not a meaningful test — ECR-8 is
+precisely the anchor whose verdict v2 changes.
+
+### Documentation
+
+- `ecr/README.md` — v2 section: two-axis table, the three gaps, DISP-10..13,
+  how to recompute v1.
+- `ecr/FIELD-MAPPING-ATTEMPT-HISTORY.md` — **new**. Deliverable (a) offered on
+  the agent2agent list 2026-12-01: ECR receipt fields × `attempt_history`
+  fields across five semantic slots, each row marked implemented or proposed.
+- `FIELD-CONSUMPTION.md` — ECR section rewritten for v2; the `owner_alive`
+  entry previously stated the refusal direction did not depend on it, which is
+  no longer true.
+- `VERIFIED_BY.md` — RA3-0019 (Xinghua Zhao) recorded as a standalone attributed
+  case; it had been credited only in this changelog, which is not where a
+  reader of the corpus looks. Corrected on 2026-12-04: an earlier draft of this
+  entry attributed it to J. Kintzele, who raised a different finding on the
+  disposition axis.
+
+### Known open
+
+When `unestablished` is non-empty, v2 reports the two axes separately so a
+binding failure is never given a disposition reason — but does not yet
+propagate `unestablished` as a third axis. A reader can see which axis decided,
+not why the disposition axis went unchecked. Reporting gap, not a verdict gap.

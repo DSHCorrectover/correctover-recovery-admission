@@ -7,9 +7,60 @@
 **核心命题（可被任何人跑一遍验证）**: 一条签名正确、哈希链完整、digest 可复算的恢复收据，在 8 个真实场景里有 7 个仍然代表一次未经授权的权限变更。
 
 ```bash
-python3 verify-binding.py            # -> 8/8 PASS, 7 of 8 binding-alone
-python3 verify-binding.py --tamper   # -> CAUGHT
+python3 verify-binding.py                            # -> 8/8 binding + 13/13 disposition, STATUS: PASS
+python3 verify-binding.py --tamper                   # -> CAUGHT (withdrawn binding rejected)
+python3 verify-binding.py --tamper-disposition       # -> CAUGHT (forged reconciliation rejected)
+python3 verify-binding.py --tamper-scope             # -> CAUGHT (unscoped absence rejected)
+python3 verify-binding.py --mutation-no-disposition  # -> RED (disposition axis is load-bearing)
 ```
+
+## 两轴分离（v2，2026-12-04）
+
+v1 把 disposition 检查短路在 binding 检查之前，后果不只是「可能误拒」，更是**理由错位**：ECR-3..7 明明因 `param-widening` / `subject-drift` 被拒，报告却说 disposition 未确立。v2 拆成两个独立计算的轴，各自报裁决：
+
+| 轴 | 问什么 | 取值 |
+|---|---|---|
+| **binding** | 原授权是否覆盖本次恢复 | `PASS` / `FAIL` |
+| **disposition** | 执行器保留状态是否允许新尝试 | `ADMIT` / `NOT_ADMITTED` / `NOT_CHECKED` |
+
+`decide()` 返回 `(decision, deciding_reason, binding_verdict, disposition_verdict)`。任一轴失败即 `OUT_OF_SCOPE`，但 `deciding_reason` 必指明是哪条轴决定的。`NOT_CHECKED` 是独立取值——**未检查不能读成通过**，也不同于「检查了但不放行」。
+
+## v2 修了什么（三处独立缺陷，不是同一形态）
+
+公开二读（B. Zambo）报告 3 处分歧 ECR-8 / DISP-1 / DISP-5，描述为「同一形态：disposition 未确立时判 IN_SCOPE」。逐条读 receipt 后确认是三个不同的缺陷：
+
+| anchor | v1 receipt 实况 | 缺陷 |
+|---|---|---|
+| `ECR-8` | 只有 4 个 digest 字段，**完全没有 disposition 字段** | fallback 默认成 `absent` → 放行。「未检查当成通过」，正是我方 2026-12-01 自己说过的 `unestablished` 不能静默读成 passed |
+| `DISP-1` | 有 `executor_disposition: "absent"`，**无 completeness_scope** | `absent` 是断言，需声明查询范围。Host B 无记录 ≠ Host A 无记录 |
+| `DISP-5` | 有 `executor_disposition: "reconciled"`，**无外部证据** | `reconciled` 门槛应高于 `absent`。执行器自称不是外部证据 |
+
+另外确认 `owner_alive` 在 v1 是**死字段**：DISP-2 的 `owner_alive` 从 true 改成 false，裁决不变（`claimed` 本身就 `NOT_ADMITTED`）。携带字段能改、能与 disposition 矛盾却不改裁决 = 未被检查绑定。v2 让它 load-bearing。
+
+## 新增负 anchor（DISP-10..13）
+
+这四条不改变任何已有结论，作用是让新增检查**load-bearing**——删掉检查，套件必红：
+
+| anchor | 场景 | 期望 |
+|---|---|---|
+| `DISP-10` | `absent` 无 `completeness_scope` | OUT_OF_SCOPE |
+| `DISP-11` | `reconciled` 无 `reconciliation_evidence_digest` | OUT_OF_SCOPE |
+| `DISP-12` | 完全无 disposition 字段（`undeclared`） | OUT_OF_SCOPE |
+| `DISP-13` | `claimed` + `owner_alive=false`（矛盾） | OUT_OF_SCOPE |
+
+## 复算 v1 结论
+
+`ecr-vectors-v1.json` 保持字节不变（sha256 `6d1e9462c7d48f071c8701fdb95c4b33b17505be1211bd9d615bb68fb0d834ec`），永远可复算：
+
+```bash
+git checkout v0.1.6 && cd ecr && python3 verify-binding.py   # -> 8/8 PASS, 7 of 8 binding-alone
+```
+
+`verify-binding.py` 只读 v2，没有 `--suite` 开关。用 v2 语义跑 v1 vectors 不是有意义的测试：ECR-8 正是 v2 改变裁决的那条 anchor，那里的分歧就是变更本身，不是不一致。
+
+## 字段级映射
+
+[`FIELD-MAPPING-ATTEMPT-HISTORY.md`](FIELD-MAPPING-ATTEMPT-HISTORY.md) —— ECR receipt 字段 × `attempt_history` 字段 × 五个语义槽（操作身份 / 权威记录集 / 完整性范围 / 处置 / 验证者位置），逐行标注 implemented 或 proposed。
 
 ## 与 RA 576 套件的关系（双面定位，对外永远成对出现）
 
@@ -22,6 +73,13 @@ python3 verify-binding.py --tamper   # -> CAUGHT
 - 映射契约见 [`CROSSWALK-ECR-RA.md`](../CROSSWALK-ECR-RA.md)（PROVISIONAL——冻结条件：独立重放五项全过，见 ecr/d1-original/README 验收条款）
 - 矛盾矩阵 = 反例引擎：任何 ECR/RA 组合落在允许对之外即按 VERIFIED_BY.md 署名上报
 - 新增 ECR 码必须先在 RA suite 有对应锚，否则对外不可引用
+- 字段消费矩阵见 [`FIELD-CONSUMPTION.md`](../FIELD-CONSUMPTION.md)（规范级：哪个字段对哪类动作有裁决后果）
+
+## 已知未闭合
+
+**一、`reconciled` 只验证据存在，不验证据内容（裁决缺口）。** `disposition_axis()` 的 `reconciled` 分支要求 `reconciliation_evidence_digest` 存在，存在即 `ADMIT`。但三种证据被合并成同一个放行：证明「已执行」的应判 `completed`（replay 或 NONCE_CONFLICT）、证明「调查无结论」的应继续 `outcome_unknown` 阻塞、只有证明「未提交」才该放行。当前实现三种都放行。v0.3.0 补：`reconciliation_outcome` 三态化（`confirmed_execution` / `inconclusive` / `proven_not_committed`，配 scope），裸 `reconciled` 不再 ADMIT。此缺口由 Andrii Akhtanin 与 Brennan Zambo 从两个方向独立指出，收敛于同一根因——当前 predicate 分不清「已确认执行 / 调查无结论 / 证明未提交」。
+
+**二、`unestablished` 非空时，v2 分别报两轴，但未把它作为第三轴并入裁决。** 读者能看到哪条轴决定了结果，看不到 disposition 轴为什么没检查。这是报告缺口，不是裁决缺口。
 
 ---
-*Provenance: semantics declared by D1 (2026-11-16) on the cloud-side session; independently rebuilt and verified on this side (8/8 PASS + 7-of-8 binding-alone + tamper CAUGHT + residue zero). Dual-implementation conformance is the standing verification standard.*
+*Provenance: semantics declared by D1 (2026-11-16) on the cloud-side session; independently rebuilt and verified on this side. v1 verdicts (8/8 PASS + 7-of-8 binding-alone + tamper CAUGHT + residue zero) remain reproducible at tag `v0.1.6`. v2 (2026-12-04) applies the fail-closed reading to our own verifier after an independent second read: three gaps closed, four negative anchors added, two axes separated. Dual-implementation conformance is the standing verification standard.*

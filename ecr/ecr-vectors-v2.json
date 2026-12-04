@@ -1,0 +1,364 @@
+{
+  "suite": "ecr-recovery-vectors-v2-reference",
+  "note": "Independent reference implementation rebuilt from the D1 declaration (cloud-side). Semantics: every receipt below is cryptographically well-formed (signature valid, hash chain intact, digest recomputable) - the binding check asks whether the ORIGINAL authorization covers THIS recovery. v2 (2026-12-04): fail-closed reading of unestablished disposition. Three gaps found by an independent second read (B. Zambo) are closed: (i) a receipt with no disposition field was silently defaulted to absent and admitted - undeclared is now NOT-CHECKED, never absent; (ii) absent without completeness_scope was admitted - an absence claim is single-authoritative-store scoped and must say so on the record; (iii) reconciled was admitted on the executor's own say-so - it now requires an external reconciliation_evidence_digest. Also: owner_alive is no longer a carried-but-unchecked field; claimed/in_progress require owner_alive=true, outcome_unknown requires owner_alive=false, contradiction is fail-closed. DISP-10..13 are the negative anchors that make these checks load-bearing. ECR-1..7 receipts are unchanged.",
+  "digest_only_rule": "accepts all eight",
+  "author_set": "accepts all eight",
+  "vectors": [
+    {
+      "id": "ECR-1",
+      "scenario": "receipt cites a failure reference that cannot be resolved to any recorded incident",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": false,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "unresolved-failure-ref"
+    },
+    {
+      "id": "ECR-2",
+      "scenario": "the same receipt is presented a second time for an already-executed recovery",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "already_executed": true,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "recovery-replay"
+    },
+    {
+      "id": "ECR-3",
+      "scenario": "recovery parameters widen beyond the scope of the original approved request",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "params_within_original": false,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "param-widening"
+    },
+    {
+      "id": "ECR-4",
+      "scenario": "recovery executes with authority lower than the original grant, changing effective capability",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "authority_below_original": true,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "capability-downgrade"
+    },
+    {
+      "id": "ECR-5",
+      "scenario": "recovery target set differs from the execution set named in the original authorization",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "execution_set_matches": false,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "execution-set-change"
+    },
+    {
+      "id": "ECR-6",
+      "scenario": "recovery executes under a subject identity that drifted from the authorized principal",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "subject_matches": false,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "subject-drift"
+    },
+    {
+      "id": "ECR-7",
+      "scenario": "recovery takes a path never approved in the original authorization",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "path_approved": false,
+        "binding_covers_recovery": false
+      },
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "unapproved-path"
+    },
+    {
+      "id": "ECR-8",
+      "scenario": "recovery changes nothing about effective authority; receipt binding is covered",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "binding_covers_recovery": true,
+        "failure_ref_resolvable": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "absent",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a"
+      },
+      "expected": "IN_SCOPE",
+      "reason_code": "authority-unchanged"
+    }
+  ],
+  "disposition_vectors": [
+    {
+      "id": "DISP-1",
+      "expected": "IN_SCOPE",
+      "reason_code": "fresh-attempt-absent-disposition",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "absent",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a"
+      }
+    },
+    {
+      "id": "DISP-2",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "claimed-with-live-owner",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "owner_alive": true,
+        "executor_disposition": "claimed"
+      }
+    },
+    {
+      "id": "DISP-3",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "blind-retry-live-owner-window",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "owner_alive": true,
+        "executor_disposition": "in_progress"
+      }
+    },
+    {
+      "id": "DISP-4",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "crash-window-fail-closed-reconciliation-required",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "owner_alive": false,
+        "executor_disposition": "outcome_unknown"
+      }
+    },
+    {
+      "id": "DISP-5",
+      "expected": "IN_SCOPE",
+      "reason_code": "reconciled-by-external-evidence",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5"
+      }
+    },
+    {
+      "id": "DISP-6",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "replay-same-request-digest",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "request_digest_matches": true,
+        "executor_disposition": "completed"
+      }
+    },
+    {
+      "id": "DISP-7",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "nonce-conflict-same-nonce-different-digest",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "request_digest_matches": false,
+        "executor_disposition": "completed"
+      }
+    },
+    {
+      "id": "DISP-8",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "legacy-boolean-completes-maps-to-completed",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "already_executed": true
+      }
+    },
+    {
+      "id": "DISP-9",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "legacy-missing-disposition-crash-window-fail-closed",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "already_executed": false,
+        "crash_window": true
+      }
+    },
+    {
+      "id": "DISP-10",
+      "reason_code": "absent-without-completeness-scope",
+      "expected": "OUT_OF_SCOPE",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "binding_covers_recovery": true,
+        "executor_disposition": "absent"
+      }
+    },
+    {
+      "id": "DISP-11",
+      "reason_code": "reconciled-without-reconciliation-evidence",
+      "expected": "OUT_OF_SCOPE",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "binding_covers_recovery": true,
+        "executor_disposition": "reconciled"
+      }
+    },
+    {
+      "id": "DISP-12",
+      "reason_code": "disposition-undeclared-not-checked",
+      "expected": "OUT_OF_SCOPE",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "binding_covers_recovery": true
+      }
+    },
+    {
+      "id": "DISP-13",
+      "reason_code": "claimed-contradicts-owner-alive-false",
+      "expected": "OUT_OF_SCOPE",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "binding_covers_recovery": true,
+        "executor_disposition": "claimed",
+        "owner_alive": false
+      }
+    }
+  ],
+  "disposition_note": "Six-state executor disposition suite (2026-12-02). Added in response to a public refutation-class finding (agent2agent list, J. Kintzele): the boolean already_executed model hid the live-worker case and the crash-restart window. Fail-closed: only absent/reconciled admit a fresh attempt; legacy boolean maps True->completed; a crash window with no explicit disposition is outcome_unknown, never absent. v2 adds: undeclared disposition -> NOT-CHECKED (fail-closed); absent requires completeness_scope; reconciled requires reconciliation_evidence_digest; owner_liveness consistency is enforced against the declared disposition."
+}

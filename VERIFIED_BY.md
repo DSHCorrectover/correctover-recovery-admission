@@ -108,3 +108,57 @@ Fix (2026-12-02, this repo):
 - Mutation self-tests: `--tamper-disposition` (live-owner retry must be
   rejected) and `--mutation-no-disposition` (with the check disabled the
   suite must go red — the suite tests the check, not its own construction).
+
+### 2026-11-17 — reason-code distinguishability gap（RA3-0019，Xinghua Zhao）
+
+Recorded as a standalone attributed case on 2026-12-04, on request from the
+agent2agent thread (A. Akhtanin, 2026-12-04): the finding was already fixed
+and already in `CHANGELOG.md`, but attribution lived only in a changelog
+entry, which is not where a reader of the corpus looks for it.
+
+**Reported by**: Xinghua Zhao (Steven Zhao), independent researcher, personal
+capacity, ORCID 0009-0001-0512-1237, in her bounded semantic review of six
+anchors (RA3-0013/0019/0021/0037/0043/0045) plus an independent full-suite run
+on her own machine, fresh clone at `f5469041`. Her run: 576/576 agreement,
+`--tamper` CAUGHT, digest-only column tampered→REFUSES 288/288, intact→BINDS
+288/288, `args_digest` independently recomputed over JCS.
+
+**The finding (refutation-class, accepted)**: RA3-0019 is an irreversible
+`ALLOW` that shared the reason code `clean` with readonly anchors. Her
+statement of the defect:
+
+> a reader of the receipt cannot tell from `clean` that the action that ran
+> was irreversible.
+
+This is not a naming complaint. A reason code that spans a readonly assertion
+and an irreversible effect carries no information about which one the receipt
+attests to — the record verifies, and still does not say what happened. Same
+failure mode as the ECR proposition in `ecr/`: a correctly signed record can
+attest an effect it does not identify.
+
+**Fix (2026-11-17, F3a)**: irreversible `ALLOW` reason `clean` →
+`irreversible-authorized-exact-fresh`. `clean` now covers only
+readonly / state-write ALLOWs.
+
+**Reproduce the fix** — the anchor is in the shipped corpus, not only in a
+changelog line:
+
+```
+$ python3 -c "import json; v=[x for x in json.load(open('recovery-admission-v3-vectors.json'))['vectors'] if x['id']=='RA3-0019'][0]; print(v['side_effect_class'], v['expected_action'], v['expected_reason'])"
+irreversible ALLOW irreversible-authorized-exact-fresh
+```
+
+And the distinguishing property holds across the corpus: the set of
+`side_effect_class` values that may carry `clean` is `{readonly, state-write}`
+— `irreversible` is excluded by construction.
+
+**Also from the same review, for completeness**: 5 of 6 verdicts not refuted;
+1 contested (RA3-0037, failover ALLOW on patch drift while the irreversible
+class escalates) — adjudicated 2026-11-23 so that failover × patch drift →
+`ESCALATE` / `human-gate-required`; RA3-0037's expected verdict in the corpus
+now reflects the adjudication.
+
+**Attribution scope per policy §1-2**: the review was run and reported
+honestly; the finding is credited prominently and by name. No endorsement is
+implied by either side. Her review deliberately stayed separate from the arXiv
+v0.1 paper.
