@@ -72,8 +72,19 @@ def disposition_of(r):
 def disposition_allows(disp, r):
     """May a fresh recovery attempt be authorized, given the retained
     disposition? Only absent / reconciled admit; everything else fails
-    closed (see module docstring for per-state rationale)."""
+    closed (see module docstring for per-state rationale).
+
+    v2 (2026-12-08, companion-profile alignment): absent/reconciled admit
+    ONLY within a declared completeness scope — absence outside a stated
+    scope decides nothing (Brennan 12-04 rule; Lars: "Absence outside a
+    stated scope doesn't decide anything"). reconciled additionally
+    requires an explicit reconciliation_outcome — reconciled is not an
+    independent outcome. Fail-closed otherwise."""
     if disp in ("absent", "reconciled"):
+        if r.get("completeness_scope") != "declared":
+            return False
+        if disp == "reconciled" and not r.get("reconciliation_outcome"):
+            return False
         return True
     return False
 
@@ -120,6 +131,7 @@ def run_suite(name, vectors):
 
 
 def main(argv=None):
+    global disposition_allows
     argv = sys.argv if argv is None else argv
     data = json.load(open(VEC, encoding="utf-8"))
     anchors = data["vectors"]
@@ -137,10 +149,13 @@ def main(argv=None):
         sys.exit(0 if caught else 1)
 
     if "--tamper-disposition" in argv:
-        # Mutate DISP-3 (in_progress -> absent): the disposition check must
-        # reject the blind-retry window; losing that rejection = MISSED.
+        # Mutate DISP-3 (in_progress -> absent + forged scope declaration):
+        # the disposition check must reject the blind-retry window even when
+        # the attacker forges a completeness_scope to slip past the v2 gate;
+        # losing that rejection = MISSED.
         victim = dict(disp_vectors[2], id="DISP-3-tampered")
-        victim["receipt"] = dict(victim["receipt"], executor_disposition="absent")
+        victim["receipt"] = dict(victim["receipt"], executor_disposition="absent",
+                                 completeness_scope="declared")
         mutated = [victim] + [d for i, d in enumerate(disp_vectors) if i != 2]
         agree, _ = verify(mutated)
         caught = agree < len(mutated)
@@ -151,11 +166,23 @@ def main(argv=None):
         # Self-test of the test: with the disposition check disabled, the
         # disposition suite MUST go red. Green here means the suite does not
         # actually test the code under test (the wenshao antipattern).
-        global disposition_allows
         disposition_allows = lambda disp, r: True
         agree, total = verify(disp_vectors)
         red = agree < total
         print(f"mutation-no-disposition: suite {'RED (check is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the check)'}")
+        sys.exit(0 if red else 1)
+
+    if "--mutation-no-scope" in argv:
+        # Self-test of the v2 scope gate: with the completeness_scope /
+        # reconciliation_outcome conditions disabled, absent/reconciled admit
+        # unconditionally, so DISP-1b/DISP-5b flip to IN_SCOPE against their
+        # OUT_OF_SCOPE expectation; the suite MUST go red.
+        def _no_scope(disp, r):
+            return disp in ("absent", "reconciled")
+        disposition_allows = _no_scope
+        agree, total = verify(disp_vectors)
+        red = agree < total
+        print(f"mutation-no-scope: suite {'RED (scope gate is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the gate)'}")
         sys.exit(0 if red else 1)
 
     ok = True
