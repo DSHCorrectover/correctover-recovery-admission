@@ -291,6 +291,7 @@ def run_suite(name, vectors):
 
 
 def main(argv=None):
+    global disposition_allows
     argv = sys.argv if argv is None else argv
     data = json.load(open(VEC, encoding="utf-8"))
     anchors = data["vectors"]
@@ -367,6 +368,19 @@ def main(argv=None):
         red = agree < total
         print(f"mutation-no-disposition: suite "
               f"{'RED (axis is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the axis)'}")
+        sys.exit(0 if red else 1)
+
+    if "--mutation-no-scope" in argv:
+        # Self-test of the v2 scope gate: with the completeness_scope /
+        # reconciliation_outcome conditions disabled, absent/reconciled admit
+        # unconditionally, so DISP-1b/DISP-5b flip to IN_SCOPE against their
+        # OUT_OF_SCOPE expectation; the suite MUST go red.
+        def _no_scope(disp, r):
+            return disp in ("absent", "reconciled")
+        disposition_allows = _no_scope
+        agree, total = verify(disp_vectors)
+        red = agree < total
+        print(f"mutation-no-scope: suite {'RED (scope gate is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the gate)'}")
         sys.exit(0 if red else 1)
 
     ok = True
