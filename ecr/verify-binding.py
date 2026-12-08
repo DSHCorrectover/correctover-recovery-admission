@@ -52,6 +52,15 @@ Fail-closed rules on the disposition axis (v2)
   reconciled without reconciliation_evidence_digest
                                   -> NOT_ADMITTED (the executor's own say-so is
                                      not external evidence)
+  reconciled with evidence not anchored to this attempt
+                                  -> NOT_ADMITTED (v0.3.0 anchor change: a digest
+                                     of *some* evidence proves *some* attempt was
+                                     reconciled, not THIS one. The evidence must
+                                     name the attempt it discharges, and that name
+                                     must equal the receipt's own attempt_ref. An
+                                     unanchored reconciliation is an absence claim
+                                     about this attempt made outside a stated
+                                     scope - it decides nothing.)
   claimed / in_progress without owner_alive=true
                                   -> NOT_ADMITTED
   outcome_unknown without owner_alive=false
@@ -194,7 +203,19 @@ def disposition_axis(r):
         # asserting "reconciled" is not that evidence.
         if not r.get("reconciliation_evidence_digest"):
             return "NOT_ADMITTED", "reconciled-without-reconciliation-evidence"
-        return "ADMIT", "reconciled-by-external-evidence"
+        # v0.3.0 anchor change. A digest of *some* evidence proves *some*
+        # attempt was reconciled. It does not prove THIS attempt was, so the
+        # evidence must name the attempt it discharges, and that name must be
+        # the receipt's own attempt_ref. A reconciliation that cannot be tied
+        # to this attempt is an absence claim about this attempt made outside
+        # a stated scope, and an absence outside a stated scope decides
+        # nothing.
+        anchor = r.get("reconciliation_attempt_ref")
+        if not anchor:
+            return "NOT_ADMITTED", "reconciled-evidence-unanchored"
+        if anchor != r.get("attempt_ref"):
+            return "NOT_ADMITTED", "reconciled-evidence-binds-other-attempt"
+        return "ADMIT", "reconciled-by-external-evidence-anchored-to-attempt"
 
     if state in ("claimed", "in_progress", "outcome_unknown"):
         # Liveness must be on the record and must agree with the state.
@@ -288,19 +309,38 @@ def main(argv=None):
 
     if "--tamper-disposition" in argv:
         # Rewrite DISP-3 (in_progress, must refuse) as a fully-evidenced
-        # reconciled record. If the axis still refuses it, the refusal is
-        # driven by state and not by a missing field; if the record flips, the
-        # anchor was not testing what it claims.
+        # reconciled record - evidence present AND anchored to this attempt,
+        # i.e. the strongest reconciliation a record can carry. If the verdict
+        # flips, the anchor's OUT_OF_SCOPE was driven by the state and not by a
+        # missing field, which is what the anchor claims to test.
         idx = next(i for i, d in enumerate(disp_vectors) if d["id"] == "DISP-3")
         victim = dict(disp_vectors[idx], id="DISP-3-tampered")
         victim["receipt"] = dict(victim["receipt"],
                                  executor_disposition="reconciled",
-                                 reconciliation_evidence_digest="sha256:" + "0" * 64)
+                                 reconciliation_evidence_digest="sha256:" + "0" * 64,
+                                 attempt_ref="attempt:disp3-tampered",
+                                 reconciliation_attempt_ref="attempt:disp3-tampered")
         mutated = [victim] + [d for i, d in enumerate(disp_vectors) if i != idx]
         agree, _ = verify(mutated)
         caught = agree < len(mutated)
         print(f"disposition tamper self-test: "
               f"{'CAUGHT (forged reconciliation rejected)' if caught else 'MISSED (BAD)'}")
+        sys.exit(0 if caught else 1)
+
+    if "--tamper-reconciliation" in argv:
+        # v0.3.0 anchor self-test. Take the one anchored reconciliation that
+        # admits and re-point its evidence at a DIFFERENT attempt. Evidence
+        # that discharges some other attempt says nothing about this one, so
+        # the disposition axis must fall closed.
+        idx = next(i for i, d in enumerate(disp_vectors) if d["id"] == "DISP-5")
+        victim = dict(disp_vectors[idx], id="DISP-5-tampered")
+        victim["receipt"] = dict(victim["receipt"],
+                                 reconciliation_attempt_ref="attempt:some-other-attempt")
+        mutated = [victim] + [d for i, d in enumerate(disp_vectors) if i != idx]
+        agree, _ = verify(mutated)
+        caught = agree < len(mutated)
+        print(f"reconciliation anchor self-test: "
+              f"{'CAUGHT (evidence for another attempt rejected)' if caught else 'MISSED (BAD)'}")
         sys.exit(0 if caught else 1)
 
     if "--tamper-scope" in argv:

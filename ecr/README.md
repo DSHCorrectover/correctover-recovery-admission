@@ -7,10 +7,11 @@
 **核心命题（可被任何人跑一遍验证）**: 一条签名正确、哈希链完整、digest 可复算的恢复收据，在 8 个真实场景里有 7 个仍然代表一次未经授权的权限变更。
 
 ```bash
-python3 verify-binding.py                            # -> 8/8 binding + 13/13 disposition, STATUS: PASS
+python3 verify-binding.py                            # -> 8/8 binding + 15/15 disposition, STATUS: PASS
 python3 verify-binding.py --tamper                   # -> CAUGHT (withdrawn binding rejected)
 python3 verify-binding.py --tamper-disposition       # -> CAUGHT (forged reconciliation rejected)
 python3 verify-binding.py --tamper-scope             # -> CAUGHT (unscoped absence rejected)
+python3 verify-binding.py --tamper-reconciliation    # -> CAUGHT (evidence for another attempt rejected)
 python3 verify-binding.py --mutation-no-disposition  # -> RED (disposition axis is load-bearing)
 ```
 
@@ -48,6 +49,27 @@ v1 把 disposition 检查短路在 binding 检查之前，后果不只是「可�
 | `DISP-12` | 完全无 disposition 字段（`undeclared`） | OUT_OF_SCOPE |
 | `DISP-13` | `claimed` + `owner_alive=false`（矛盾） | OUT_OF_SCOPE |
 
+## v0.3.0 换锚：对账证据必须绑定它解除的那一次尝试（2026-12-08）
+
+v2 的 `reconciled` 只要求 `reconciliation_evidence_digest` 存在。这是一个**锚定错误**：一个「*某个*证据的摘要」只证明「*某次*尝试被对账了」，不证明「**这一次**被对账了」。执行器可以拿 A 次尝试的对账证据，去给 B 次尝试声明 `reconciled`。这与 `absent` 没有 `completeness_scope` 是同一类缺陷——关于本次尝试的主张，证据却来自本次尝试之外。
+
+v0.3.0 把证据绑到它解除的那次尝试：
+
+| 条件 | 判决 | reason |
+|---|---|---|
+| `reconciled` 无 `reconciliation_evidence_digest` | NOT_ADMITTED | `reconciled-without-reconciliation-evidence` |
+| 有 evidence，无 `reconciliation_attempt_ref` | NOT_ADMITTED | `reconciled-evidence-unanchored` |
+| `reconciliation_attempt_ref` ≠ receipt 自己的 `attempt_ref` | NOT_ADMITTED | `reconciled-evidence-binds-other-attempt` |
+| 有 evidence 且 `reconciliation_attempt_ref` == `attempt_ref` | ADMIT | `reconciled-by-external-evidence-anchored-to-attempt` |
+
+四条锚构成完整的门槛阶梯，每一级有独立 reason code，读者可精确定位拒绝原因：`DISP-11`（无证据）→ `DISP-14`（有证据未锚定）→ `DISP-15`（锚到别的尝试）→ `DISP-5`（锚对，唯一合法 reconciled）。
+
+ADMIT 的 reason 字符串本身把「已锚定」写进判决输出，读者不必去猜是哪一级放行的。
+
+自测：`--tamper-reconciliation` 把 `DISP-5` 的证据改指向别的 attempt，disposition 轴必须 fall closed——CAUGHT 即证明这条新门槛 load-bearing 而非装饰。`--tamper-disposition` 同时加强为「最强形式的 reconciled」（evidence + 双 ref 齐全），若 `DISP-3`（`in_progress`）仍被拒，证明该锚的 OUT_OF_SCOPE 由状态驱动、不是缺字段。
+
+论证结构直接采用 C-009 线程的原则：**声明范围之外的缺席什么也决定不了**。一个无法绑定到本次尝试的对账，就是关于本次尝试、在声明范围之外作出的缺席主张。
+
 ## 复算 v1 结论
 
 `ecr-vectors-v1.json` 保持字节不变（sha256 `6d1e9462c7d48f071c8701fdb95c4b33b17505be1211bd9d615bb68fb0d834ec`），永远可复算：
@@ -77,7 +99,7 @@ git checkout v0.1.6 && cd ecr && python3 verify-binding.py   # -> 8/8 PASS, 7 of
 
 ## 已知未闭合
 
-**一、`reconciled` 只验证据存在，不验证据内容（裁决缺口）。** `disposition_axis()` 的 `reconciled` 分支要求 `reconciliation_evidence_digest` 存在，存在即 `ADMIT`。但三种证据被合并成同一个放行：证明「已执行」的应判 `completed`（replay 或 NONCE_CONFLICT）、证明「调查无结论」的应继续 `outcome_unknown` 阻塞、只有证明「未提交」才该放行。当前实现三种都放行。v0.3.0 补：`reconciliation_outcome` 三态化（`confirmed_execution` / `inconclusive` / `proven_not_committed`，配 scope），裸 `reconciled` 不再 ADMIT。此缺口由 Andrii Akhtanin 与 Brennan Zambo 从两个方向独立指出，收敛于同一根因——当前 predicate 分不清「已确认执行 / 调查无结论 / 证明未提交」。
+**一、`reconciled` 只验证据存在，不验证据内容（裁决缺口）。** `disposition_axis()` 的 `reconciled` 分支要求 `reconciliation_evidence_digest` 存在，存在即 `ADMIT`。但三种证据被合并成同一个放行：证明「已执行」的应判 `completed`（replay 或 NONCE_CONFLICT）、证明「调查无结论」的应继续 `outcome_unknown` 阻塞、只有证明「未提交」才该放行。当前实现三种都放行。**v0.3.0 已先补锚定层**（证据必须绑定 `attempt_ref`，见上节），但**三态化仍未做**——`reconciliation_outcome` 三态化（`confirmed_execution` / `inconclusive` / `proven_not_committed`，配 scope），裸 `reconciled` 不再 ADMIT。此缺口由 Andrii Akhtanin 与 Brennan Zambo 从两个方向独立指出，收敛于同一根因——当前 predicate 分不清「已确认执行 / 调查无结论 / 证明未提交」。
 
 **二、`unestablished` 非空时，v2 分别报两轴，但未把它作为第三轴并入裁决。** 读者能看到哪条轴决定了结果，看不到 disposition 轴为什么没检查。这是报告缺口，不是裁决缺口。
 

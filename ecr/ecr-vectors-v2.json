@@ -196,7 +196,7 @@
     {
       "id": "DISP-5",
       "expected": "IN_SCOPE",
-      "reason_code": "reconciled-by-external-evidence",
+      "reason_code": "reconciled-by-external-evidence-anchored-to-attempt",
       "receipt": {
         "sig_valid": true,
         "chain_intact": true,
@@ -209,7 +209,9 @@
         "subject_matches": true,
         "path_approved": true,
         "executor_disposition": "reconciled",
-        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5"
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp5-recovery",
+        "reconciliation_attempt_ref": "attempt:disp5-recovery"
       }
     },
     {
@@ -358,7 +360,48 @@
         "executor_disposition": "claimed",
         "owner_alive": false
       }
+    },
+    {
+      "id": "DISP-14",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "reconciled-evidence-unanchored",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp14-recovery"
+      }
+    },
+    {
+      "id": "DISP-15",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "reconciled-evidence-binds-other-attempt",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp15-recovery",
+        "reconciliation_attempt_ref": "attempt:disp15-some-other"
+      }
     }
   ],
-  "disposition_note": "Six-state executor disposition suite (2026-12-02). Added in response to a public refutation-class finding (agent2agent list, J. Kintzele): the boolean already_executed model hid the live-worker case and the crash-restart window. Fail-closed: only absent/reconciled admit a fresh attempt; legacy boolean maps True->completed; a crash window with no explicit disposition is outcome_unknown, never absent. v2 adds: undeclared disposition -> NOT-CHECKED (fail-closed); absent requires completeness_scope; reconciled requires reconciliation_evidence_digest; owner_liveness consistency is enforced against the declared disposition."
+  "disposition_note": "Six-state executor disposition suite (2026-12-02). Added in response to a public refutation-class finding (agent2agent list, J. Kintzele): the boolean already_executed model hid the live-worker case and the crash-restart window. Fail-closed: only absent/reconciled admit a fresh attempt; legacy boolean maps True->completed; a crash window with no explicit disposition is outcome_unknown, never absent. v2 adds: undeclared disposition -> NOT-CHECKED (fail-closed); absent requires completeness_scope; reconciled requires reconciliation_evidence_digest; owner_liveness consistency is enforced against the declared disposition. v0.3.0 anchor change (DISP-14, DISP-15): reconciled additionally requires reconciliation_attempt_ref, and that ref must equal the receipt's own attempt_ref. A digest of some evidence proves some attempt was reconciled, not this one; evidence for another attempt, or for no named attempt, decides nothing about this attempt."
 }

@@ -162,3 +162,152 @@ now reflects the adjudication.
 honestly; the finding is credited prominently and by name. No endorsement is
 implied by either side. Her review deliberately stayed separate from the arXiv
 v0.1 paper.
+
+### 2026-12-04 — upstream `fc74938` first-hand read（Brennan，confirmation-class）
+
+Recorded on request: "Guigui, for the corpus record: both TPV-005 open items on
+the cross-check script, the ECR-3..7 axis separation, and the sign-bit closure
+are confirmed at fc74938 on a first-hand read from this side."
+
+**Scope boundary, stated by him**: a **read of the code, not a run of any
+suite**. This is the same boundary B. Zambo drew for his second read, and it is
+recorded the same way. It is a confirmation of the **upstream tree**, not of our
+corpus, and not of our 576 anchors.
+
+**Two coordinates — do not collapse them.** The read covers two commits, and
+each conclusion belongs to one of them:
+
+| commit | relation | what it establishes |
+|---|---|---|
+| `dc0ee582` | byte-identical to `5604dad` | **pre-fix**: both observation gaps confirmed **present** |
+| `fc74938` | 4 files changed | **post-fix**: all four repairs confirmed |
+
+"Gap confirmed" and "gap fixed" are not contradictory findings about a single
+version — they are findings about two versions. Any later reader who merges
+them into one HEAD will produce exactly the kind of record this file exists to
+prevent: a receipt that verifies and still misstates what it attests to.
+
+**Confirmed**:
+
+1. **Observed-input provenance** — the cross-check no longer treats
+   `UPSTREAM_PINS` as an observation input. With `--ra-dir`/`--vdc-dir` it hashes
+   bytes actually read from disk and emits expected vs observed (raw + LF
+   normalised), `matches_expected_pin`, and `observed_git_head`; mismatch →
+   `pin_mismatch: true` + exit 2, and `--allow-pin-mismatch` returns 0 while
+   keeping the marker. **Precision he contributed**: mismatch is decided on the
+   raw hash, so a pure CRLF difference also trips `pin_mismatch: true`, with
+   `crlf_only_diff: true` recorded alongside. Byte inequality is reported as
+   byte inequality; the secondary flag keeps the cause legible. This is the
+   behaviour we want — silently normalising the comparison away would recreate
+   the original defect in a subtler form.
+2. **Check-time unestablished** — `reconciled` + `proven_not_committed` passes
+   the same `_require_empty_unestablished` gate as `absent`. Passing
+   `unestablished: ["outcome"]` is retained and fails closed (`OUT_OF_SCOPE` /
+   `disposition_outcome: "not_checked"`). `discharged_unestablished` is not read
+   by the evaluator: discharged items are history, never gate inputs.
+3. **Two-axis orthogonality** — `verifier_outcome` and `disposition_outcome` are
+   computed from independent reason lists. ECR-3..7 report `verification_failed`
+   + `not_checked`; the cross-check stays at 14/17 with the same three
+   divergences. Separating the axes without decoupling the derivation would have
+   changed nothing, so this is the substantive part.
+4. **Sign-bit closure** — `_SMALL_ORDER_ENCODINGS` extended to 10 entries
+   including the two non-canonical x=0 sign-bit-set encodings, and the
+   sign-stripped encoding is checked **before** `y >= p`. Both the public key and
+   the signature `R` are on the verification path. Checking order matters here:
+   a `y >= p` test first would reject some inputs for the wrong reason and mask
+   whether the sign-bit branch is reachable at all.
+
+**The mechanisms, in his words** (recorded because a fix without the mechanism
+is a patch, and a mechanism without the coordinate is a rumour):
+
+- **Observed-input gap**: the script copied the `UPSTREAM_PINS` constant into
+  the receipt; the vectors file read through `--ra-dir` was parsed and **never
+  hashed**; and nothing anywhere compared the observed bytes against the pin's
+  `ecr_vectors_v1_sha256`. The consequence is the one that matters — **you could
+  change the input and change the agreement count while the receipt still
+  reported the original fixture hash and commit**. The record attested a pin it
+  had never read.
+- **`unestablished` semantic gap**: the `absent` branch reads the list and
+  blocks on it; the `reconciled` + `proven_not_committed` branch writes
+  `PROVEN_NOT_COMMITTED` and **never consults the list** — so the same input
+  returns `IN_SCOPE` + `verified` with an empty list. One list therefore means
+  "current uncertainty" on one branch and "resolved history" on the other, with
+  **no rule declaring the transition**. A reader cannot tell which meaning is in
+  force from the record alone.
+- **And the part that limits how much the second fix buys us**: the reference
+  verifier at `edae114` **does not read the `unestablished` field at all**. The
+  distinction currently lives only in the cross-check evaluator. Fixing the
+  evaluator is necessary and not sufficient — until the reference verifier reads
+  the field, the semantics are enforced in one place out of two.
+  **Checked on our side, same day, same answer with a different cause**: the
+  literal `unestablished` appears **zero times** in our code
+  (`verify-recovery.py`, `ecr/verify-binding.py`, `recovery_admission/*.py`) and
+  in **0 of 576** published vectors. We express the same rule through
+  `disposition_axis()` returning `NOT_CHECKED` (never `absent`) rather than
+  through a non-omissible list. Equivalent in intent, **different in surface** —
+  which means a consumer moving between the two implementations cannot compare
+  the two records field for field. That is a real interoperability gap, not a
+  naming preference, and it is the same class as the rest of this file: the
+  record verifies, and does not say the same thing on both sides.
+
+**He withdrew his own earlier limitation.** The "claim before handler"
+restriction he raised on 2026-12-02 no longer applies, on the strength of
+Andrii's `a1372caf` test being a genuine control: a subprocess records the
+effect, fsyncs, and dies before the receipt is persisted; after restart the
+effect count is still 1, with `OUTCOME_UNKNOWN` + `retry_safe=false` retained.
+He states the restriction does not apply to that test. **A third party
+accepting our effect-control as valid evidence is worth more to us than any bug
+fix in this thread**, and it is recorded with that weight rather than folded
+into the fix list.
+
+**S03 acknowledged sentence by sentence**: operation identity, completeness
+scope, and disposition as profile extensions rather than single-implementation
+receipt fields; receipt ID separated from operation K; current authorization
+reported independently of prior ones; and a completed-or-unknown outcome not
+becoming admissible because new authorization arrived. That last one is the
+whole point of the six-state model, and it is now on record as agreed by a
+reader who did not write it.
+
+**Retention**: `fc74938` touches 4 files; the `5604dad` receipt (`eca8a3a6…`)
+and the rows contribution (`8755a663…`) are byte-identical in that tree, so the
+TPV-005 hashes still hold across the change.
+
+**Coverage boundary he raised without being asked** — recorded as an open item,
+not as a closed one: the **DISP-5 anchor carries no `reconciliation_outcome`**,
+so it still takes the bare-`reconciled` branch and still diverges. The new
+`proven_not_committed` gate is covered by the `fc74938` test fixtures, **not by
+this anchor**. DISP-5 is therefore not resolved at the anchor level. Closing it
+means replacing the anchor with one that carries `reconciliation_outcome`;
+until then, "3 divergences" remains the honest count even though the code path
+is fixed. A green suite that no longer exercises the fixed path is exactly the
+kind of false comfort this file exists to prevent.
+
+**Same defect class, found in our own shipped product the same day.** While
+checking whether we were exposed to the sign-bit issue independently of
+upstream, we found that `ccs-verifier` (PyPI v1.1.18) had **no small-order or
+non-canonical encoding check at all** in `ccs_verifier_l1.py::verify_signature()`
+— the 32 bytes went straight to `Ed25519PublicKey.from_public_bytes()`. Measured
+against pyca/cryptography 46.0.5: that call accepts all six candidate encodings
+(it checks length only), and a forged signature over arbitrary content verifies
+against the non-canonical `ecff..ffff` key. Reproduced end to end against a real
+`L1Receipt`: `verify_signature()` returned `True`. Fixed by decoding the point
+and rejecting `y >= p`, failed `recover_x`, and `[8]P == identity` — a
+completeness argument rather than an enumeration, because an 8-entry or 10-entry
+blacklist is only as good as its author's memory. Post-fix: 10/10
+small-order/non-canonical vectors rejected, 5/5 real signatures unchanged,
+official suite 157 passed.
+
+**Scope of that finding, stated honestly**: CCS L1 is a self-signed model — the
+`public_key` is embedded in the receipt and covered by the signature — so *any*
+key already self-certifies through `verify_signature()`. The small-order
+encoding does not upgrade a receipt from unforgeable to forgeable. The real
+exposure is narrower: a downstream that treats the embedded key as an identity,
+a future external trust anchor, or a consumer calling
+`verify_signature(public_key_bytes=…)` with a small-order key of their own. It
+is recorded here because the class — a signature check that accepts a key it
+should not — is the same class Brennan confirmed fixed upstream, and we had it
+too.
+
+**Attribution scope per policy §1-2**: confirmation-class, credited under the
+same policy as refutations. No endorsement implied by either side. The
+confirmation covers the upstream tree only.

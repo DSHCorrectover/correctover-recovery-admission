@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.3.0 (2026-12-08) — reconciliation evidence anchored to the attempt it discharges
+
+Corpus revision `v0.3.0`. Scope: `ecr/` only. RA 576 suite and the shipped
+package are untouched.
+
+### The defect
+
+v2 required `reconciled` to carry `reconciliation_evidence_digest` and admitted
+on presence alone. A digest of *some* evidence proves *some* attempt was
+reconciled; it does not prove **this** attempt was. An executor could take
+attempt A's reconciliation evidence and assert `reconciled` on attempt B. Same
+class as `absent` without `completeness_scope`: a claim about this attempt whose
+evidence comes from outside this attempt.
+
+### The change
+
+`reconciled` now additionally requires `reconciliation_attempt_ref`, and that
+ref must equal the receipt's own `attempt_ref`. The ADMIT reason becomes
+`reconciled-by-external-evidence-anchored-to-attempt` — the verdict string
+itself states that the anchor was checked.
+
+- `reconciled` + evidence, no `reconciliation_attempt_ref` → `reconciled-evidence-unanchored`
+- `reconciliation_attempt_ref` ≠ `attempt_ref` → `reconciled-evidence-binds-other-attempt`
+
+### Anchors
+
+- `DISP-5` gains `attempt_ref` + `reconciliation_attempt_ref` (equal) — the one lawful reconciliation.
+- `DISP-14` (new): evidence + `attempt_ref`, no `reconciliation_attempt_ref` → OUT_OF_SCOPE / `reconciled-evidence-unanchored`.
+- `DISP-15` (new): `reconciliation_attempt_ref` points at a different attempt → OUT_OF_SCOPE / `reconciled-evidence-binds-other-attempt`.
+
+Four anchors now form the full ladder — `DISP-11` (no evidence) → `DISP-14`
+(evidence unanchored) → `DISP-15` (anchored to the wrong attempt) → `DISP-5`
+(anchored correctly). Each step has its own reason code.
+
+### Self-tests
+
+- `--tamper-reconciliation` (new): re-points `DISP-5`'s evidence at another attempt; the disposition axis must fall closed.
+- `--tamper-disposition` (strengthened): the forged record on `DISP-3` (`in_progress`) now carries evidence **and** both refs — the strongest reconciliation a record can hold. It is still refused, which is what proves the anchor's OUT_OF_SCOPE is driven by the declared state and not by a missing field.
+
+### Regression
+
+- `verify-binding.py`: **8/8 binding + 15/15 disposition, STATUS: PASS, exit 0**
+- `--tamper` CAUGHT · `--tamper-disposition` CAUGHT · `--tamper-scope` CAUGHT · `--tamper-reconciliation` CAUGHT · `--mutation-no-disposition` RED
+
+### Still open
+
+The three-way split of `reconciled` (`confirmed_execution` / `inconclusive` /
+`proven_not_committed`) is **not** in this revision. v0.3.0 closes the anchor
+layer only; the predicate still cannot tell a completed attempt from an
+inconclusive investigation from a proven non-commit. See `ecr/README.md`
+"已知未闭合".
+
+### Reading note for anyone citing v1
+
+v1 and v2 agree on every binding verdict, including ECR-8 = IN_SCOPE. The
+difference between v1 and v2 is not a verdict change but an admission-threshold
+change: in v1 `DISP-1` was admitted without `completeness_scope` and `DISP-5`
+without any evidence. Replaying v1 vectors under v2 or v0.3.0 semantics is not
+a meaningful test. To reproduce v1 verdicts, check out tag `v0.1.6`.
+
+---
+
 ## Independent verification
 
 ### 2026-11-17 — Xinghua Zhao (Steven Zhao), independent researcher, personal capacity · ORCID 0009-0001-0512-1237
@@ -74,6 +136,68 @@ shipped `recovery-admission` package.
   the harness is a reimplementation rather than an execution of upstream.
 - **Disposition**: all three divergences accepted. He has said he will re-run
   his second read against the new pin.
+
+### Independent verification — Brennan, first-hand read of upstream `fc74938` (read-only, not executed)
+
+- **Scope**: first-hand code read of the upstream tree at **two distinct
+  coordinates** — and *not* an execution of any suite on either side. He states
+  the boundary himself: "a first-hand read from this side", not a run.
+  - **`dc0ee582`** — byte-identical to `5604dad`. This is the **pre-fix**
+    coordinate: both observation gaps are confirmed **present** here.
+  - **`fc74938`** — the **post-fix** coordinate: all four repairs confirmed.
+  - **Recording rule for this entry**: every conclusion below carries its
+    commit. "Gap confirmed" belongs to `dc0ee582`; "gap fixed" belongs to
+    `fc74938`. These are not contradictory findings about one version, and a
+    later reader must not collapse them into one HEAD.
+- **He withdrew his own earlier limitation.** The "claim before handler"
+  restriction he raised on 2026-12-02 no longer applies, on the strength of
+  Andrii's `a1372caf` test being a genuine control: a subprocess records the
+  effect, fsyncs, and dies before receipt persistence; after restart the effect
+  count is still 1, with `OUTCOME_UNKNOWN` + `retry_safe=false` retained. He
+  says the restriction no longer applies to that test. A third party accepting
+  our effect-control as valid evidence is worth more to us than any bug fix in
+  this thread, and it is recorded with the same weight.
+- **Confirmed at `fc74938`** (his words: "both TPV-005 open items on the
+  cross-check script, the ECR-3..7 axis separation, and the sign-bit closure
+  are confirmed"):
+  1. **Observed-input provenance** — the cross-check no longer copies
+     `UPSTREAM_PINS` as an observation; with `--ra-dir`/`--vdc-dir` it hashes
+     bytes actually read from disk and reports expected vs observed (raw + LF
+     normalised) alongside `matches_expected_pin` and `observed_git_head`.
+     Mismatch → `pin_mismatch: true` and exit 2; `--allow-pin-mismatch` returns
+     0 but keeps the marker.
+     **Precision he added**: mismatch is judged on the raw hash, so a pure CRLF
+     difference also raises `pin_mismatch: true`, recorded together with
+     `crlf_only_diff: true`. That is the correct trade — a difference in bytes
+     is a difference in bytes, and the secondary flag keeps the diagnosis
+     recoverable.
+  2. **Check-time unestablished** — `reconciled` + `proven_not_committed` passes
+     through the same `_require_empty_unestablished` gate as `absent`; passing
+     `unestablished: ["outcome"]` is retained and fails closed
+     (`OUT_OF_SCOPE` / `disposition_outcome: "not_checked"`). The evaluator does
+     not read `discharged_unestablished` — resolved items stay in history and
+     never enter the gate.
+  3. **Two-axis orthogonality** — `verifier_outcome` and `disposition_outcome`
+     are derived from independent reason lists; ECR-3..7 report
+     `verification_failed` + `not_checked`; the cross-check remains 14/17 with
+     the same three divergences.
+  4. **Sign-bit closure** — `_SMALL_ORDER_ENCODINGS` extended to 10 entries,
+     including the two non-canonical x=0 sign-bit-set encodings, and the
+     sign-stripped encoding is tested *before* `y >= p`. Both the public key and
+     the signature `R` sit on the verification path.
+- **Retention re-checked**: `fc74938` touches 4 files; the `5604dad` receipt
+  (`eca8a3a6…`) and the rows contribution (`8755a663…`) are byte-identical in
+  that tree — **the TPV-005 hashes still hold**.
+- **Coverage boundary he raised unprompted**: the DISP-5 anchor carries no
+  `reconciliation_outcome`, so it still takes the bare-`reconciled` branch and
+  still diverges. The new `proven_not_committed` gate is exercised by the
+  `fc74938` test fixtures, not by that anchor. **DISP-5 is therefore not
+  resolved at the anchor level** — closing it requires replacing the anchor with
+  one that carries `reconciliation_outcome`. Recorded as an open item, not as a
+  fix.
+- **Attribution scope per VERIFIED_BY.md**: a confirmation-class result, credited
+  under the same policy as refutations. No endorsement is implied by either
+  side. The confirmation is of the upstream tree, not of our corpus.
 
 ### Fixes — three distinct gaps, not one shape
 
