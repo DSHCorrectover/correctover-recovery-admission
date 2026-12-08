@@ -17,6 +17,27 @@ python3 verify-binding.py --mutation-no-scope        # -> RED (scope gate is loa
 python3 verify-binding.py --mutation-no-outcome      # -> RED (outcome gate is load-bearing)
 ```
 
+## 版本导航：reconciled 的三次收紧
+
+外部复算者最容易踩的坑是拿一个旧 tag 去验一条新主张。下面每个 tag 都是一个可 clone 的 commit，行末标注 `reconciled` 当时被约束到什么程度。
+
+| tag | commit | 引入什么 | `reconciled` 当时的状态 |
+|---|---|---|---|
+| `v0.1.0` | `08cf99c` | v1 单轴 verifier | disposition 短路在 binding 之前；`reconciled` 只要求证据存在 |
+| `v0.2.0` | `fcecf75` | 两轴分离；fail-closed 读法反打自家套件 | 同上，但理由不再错位 |
+| `v0.3.0` | `5e8fe2e` | 证据必须锚定它解除的那一次尝试 | scope + evidence + anchor 三道门；**无 outcome 门** |
+| `v0.4.0` | `c16ffc3` | `reconciled` 是缺席主张，且只有「证明未提交」放行 | scope + evidence + anchor + 三态 outcome 四道门 |
+
+三条容易误读的边界：
+
+**1. `v0.3.0` 没有 outcome 门。** 在 `v0.3.0` 上，`reconciled` + 声明的 `completeness_scope` + 锚定到本次尝试的证据 + `reconciliation_outcome=confirmed_execution`（意思是「首次尝试确实执行了」）会**放行**。放行即再执行一次，也就是双发。这不是修辞。实测：同一条收据（`reconciled` + 声明 scope + 锚定本次尝试的证据 + `reconciliation_outcome=confirmed_execution`）在 `v0.3.0` 上 `decide()` 返回 `('IN_SCOPE', 'authority-unchanged', 'PASS', 'ADMIT')`；在 `v0.4.0` 上返回 `('OUT_OF_SCOPE', 'reconciled-confirms-execution')`。
+
+**2. `59dd2cc` 不是 tag，也不能作为权威锚。** 它是并行分支上的一个中间 commit，`disposition_allows()` 对 `reconciled` 只有两个检查：`completeness_scope` 非空（真实有效）、`reconciliation_outcome` 非空（只查存在性）。同一个攻击收据在它上面同样放行。对外引用一律用 `v0.4.0`。
+
+**3. 冻结层不随版本语义一起走。** `ecr-vectors-v1.json` 在所有 tag 上字节相同（sha256 `6d1e9462...`）。v2 语义只写进 `ecr-vectors-v2.json`。若某个 revision 让 v1 文件的哈希变了，那是 provenance 破损，不是「升级」。
+
+一句话：`a gate that only checks presence is not a gate`。判断一个 tag 能不能用来验 `reconciled`，看它有没有第四道门，不要看它是否「已经有 outcome 字段」。
+
 ## 两轴分离（v2，2026-12-04）
 
 v1 把 disposition 检查短路在 binding 检查之前，后果不只是「可能误拒」，更是**理由错位**：ECR-3..7 明明因 `param-widening` / `subject-drift` 被拒，报告却说 disposition 未确立。v2 拆成两个独立计算的轴，各自报裁决：

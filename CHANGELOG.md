@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — docs only, no tag
+
+`ecr/README.md` gains a **version navigation** table: what each tag's
+`reconciled` predicate actually enforced, so a recomputer does not validate a
+new claim against an old tag.
+
+The load-bearing fact it records, measured rather than argued: on `v0.3.0`,
+a receipt with `reconciled` + declared `completeness_scope` + evidence anchored
+to the attempt + `reconciliation_outcome=confirmed_execution` returns
+`('IN_SCOPE', 'authority-unchanged', 'PASS', 'ADMIT')` — it admits, and a second
+attempt double-fires. The same receipt on `v0.4.0` returns
+`('OUT_OF_SCOPE', 'reconciled-confirms-execution')`.
+
+It also records that `59dd2cc` is a branch commit, not a tag, and that its
+outcome gate only checked presence — so it must not be cited as the authority
+for "reconciled is hardened".
+
+No code change. `main` is one docs commit ahead of `v0.4.0`; the tag stays
+immutable and its verifier is unchanged.
+
 ## 0.4.0 (2026-12-08) — three-way reconciliation outcome; `reconciled` is an absence claim
 
 Corpus revision `v0.4.0`. Scope: `ecr/` only. RA 576 suite and the shipped
