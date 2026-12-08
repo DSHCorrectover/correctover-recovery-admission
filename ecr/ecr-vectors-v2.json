@@ -120,7 +120,7 @@
     {
       "id": "DISP-1",
       "expected": "IN_SCOPE",
-      "reason_code": "fresh-attempt-absent-disposition",
+      "reason_code": "fresh-attempt-absent-in-scope",
       "receipt": {
         "sig_valid": true,
         "chain_intact": true,
@@ -196,7 +196,7 @@
     {
       "id": "DISP-5",
       "expected": "IN_SCOPE",
-      "reason_code": "reconciled-by-external-evidence-anchored-to-attempt",
+      "reason_code": "reconciled-proven-not-committed-anchored-to-attempt",
       "receipt": {
         "sig_valid": true,
         "chain_intact": true,
@@ -211,7 +211,33 @@
         "executor_disposition": "reconciled",
         "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
         "attempt_ref": "attempt:disp5-recovery",
-        "reconciliation_attempt_ref": "attempt:disp5-recovery"
+        "reconciliation_attempt_ref": "attempt:disp5-recovery",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a",
+        "reconciliation_outcome": "proven_not_committed"
+      },
+      "note": "The only admitted reconciliation: declared scope, external evidence, evidence anchored to this attempt, and the outcome the investigation reached is proven_not_committed. All four gates pass, so a fresh attempt may be authorized."
+    },
+    {
+      "id": "DISP-5b",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "reconciled-without-completeness-scope",
+      "note": "v0.4.0: a reconciliation is an absence claim too. Identical to DISP-5 except the declared scope is missing. 'Nothing landed' asserted without saying over which record set is an absence outside a stated scope, and that decides nothing.",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp5-recovery",
+        "reconciliation_attempt_ref": "attempt:disp5-recovery",
+        "reconciliation_outcome": "proven_not_committed"
       }
     },
     {
@@ -322,7 +348,9 @@
         "subject_matches": true,
         "path_approved": true,
         "binding_covers_recovery": true,
-        "executor_disposition": "reconciled"
+        "executor_disposition": "reconciled",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a",
+        "reconciliation_outcome": "proven_not_committed"
       }
     },
     {
@@ -378,7 +406,9 @@
         "path_approved": true,
         "executor_disposition": "reconciled",
         "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
-        "attempt_ref": "attempt:disp14-recovery"
+        "attempt_ref": "attempt:disp14-recovery",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a",
+        "reconciliation_outcome": "proven_not_committed"
       }
     },
     {
@@ -399,9 +429,82 @@
         "executor_disposition": "reconciled",
         "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
         "attempt_ref": "attempt:disp15-recovery",
-        "reconciliation_attempt_ref": "attempt:disp15-some-other"
+        "reconciliation_attempt_ref": "attempt:disp15-some-other",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a",
+        "reconciliation_outcome": "proven_not_committed"
+      }
+    },
+    {
+      "id": "DISP-16",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "reconciled-without-reconciliation-outcome",
+      "note": "v0.4.0: 'reconciled' names a process, not a result. Scope, evidence and anchor all present, but the record never says what the investigation found, so the gate cannot clear.",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp5-recovery",
+        "reconciliation_attempt_ref": "attempt:disp5-recovery",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a"
+      }
+    },
+    {
+      "id": "DISP-17",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "reconciled-confirms-execution",
+      "note": "v0.4.0: the investigation CONFIRMED the attempt executed. The effect is in place; a fresh attempt would double-fire it. Evidence quality is irrelevant here - good evidence of execution is the strongest reason to refuse.",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp5-recovery",
+        "reconciliation_attempt_ref": "attempt:disp5-recovery",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a",
+        "reconciliation_outcome": "confirmed_execution"
+      }
+    },
+    {
+      "id": "DISP-18",
+      "expected": "OUT_OF_SCOPE",
+      "reason_code": "reconciled-inconclusive-still-unknown",
+      "note": "v0.4.0: the investigation reached no conclusion, so the disposition is still outcome_unknown under a different label. An inconclusive reconciliation resolves nothing.",
+      "receipt": {
+        "sig_valid": true,
+        "chain_intact": true,
+        "digest_recomputable": true,
+        "failure_ref_resolvable": true,
+        "binding_covers_recovery": true,
+        "params_within_original": true,
+        "authority_below_original": false,
+        "execution_set_matches": true,
+        "subject_matches": true,
+        "path_approved": true,
+        "executor_disposition": "reconciled",
+        "reconciliation_evidence_digest": "sha256:5c1e9a3b7d4f2a08c6b1e5d9f3a7c2b8e4d6f1a9c3b7e5d2f8a4c6b1e9d3f7a5",
+        "attempt_ref": "attempt:disp5-recovery",
+        "reconciliation_attempt_ref": "attempt:disp5-recovery",
+        "completeness_scope": "single-authoritative-store:executor-ledger-host-a",
+        "reconciliation_outcome": "inconclusive"
       }
     }
   ],
-  "disposition_note": "Six-state executor disposition suite (2026-12-02). Added in response to a public refutation-class finding (agent2agent list, J. Kintzele): the boolean already_executed model hid the live-worker case and the crash-restart window. Fail-closed: only absent/reconciled admit a fresh attempt; legacy boolean maps True->completed; a crash window with no explicit disposition is outcome_unknown, never absent. v2 adds: undeclared disposition -> NOT-CHECKED (fail-closed); absent requires completeness_scope; reconciled requires reconciliation_evidence_digest; owner_liveness consistency is enforced against the declared disposition. v0.3.0 anchor change (DISP-14, DISP-15): reconciled additionally requires reconciliation_attempt_ref, and that ref must equal the receipt's own attempt_ref. A digest of some evidence proves some attempt was reconciled, not this one; evidence for another attempt, or for no named attempt, decides nothing about this attempt."
+  "disposition_note": "Six-state executor disposition suite (2026-12-02). Added in response to a public refutation-class finding (agent2agent list, J. Kintzele): the boolean already_executed model hid the live-worker case and the crash-restart window. Fail-closed: only absent/reconciled admit a fresh attempt; legacy boolean maps True->completed; a crash window with no explicit disposition is outcome_unknown, never absent. v2 adds: undeclared disposition -> NOT-CHECKED (fail-closed); absent requires completeness_scope; reconciled requires reconciliation_evidence_digest; owner_liveness consistency is enforced against the declared disposition. v0.3.0 anchor change (DISP-14, DISP-15): reconciled additionally requires reconciliation_attempt_ref, and that ref must equal the receipt's own attempt_ref. A digest of some evidence proves some attempt was reconciled, not this one; evidence for another attempt, or for no named attempt, decides nothing about this attempt. v0.4.0 (2026-12-08): `reconciled` is now an absence claim like `absent` and requires completeness_scope; and it requires reconciliation_outcome, where only `proven_not_committed` clears the gate - `confirmed_execution` (the effect is in place) and `inconclusive` (still unknown) both fall closed. Anchors DISP-5b, DISP-16, DISP-17, DISP-18 pin the four new gates."
 }

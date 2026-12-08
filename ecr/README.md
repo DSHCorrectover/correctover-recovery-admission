@@ -7,12 +7,14 @@
 **核心命题（可被任何人跑一遍验证）**: 一条签名正确、哈希链完整、digest 可复算的恢复收据，在 8 个真实场景里有 7 个仍然代表一次未经授权的权限变更。
 
 ```bash
-python3 verify-binding.py                            # -> 8/8 binding + 15/15 disposition, STATUS: PASS
+python3 verify-binding.py                            # -> 8/8 binding + 19/19 disposition, STATUS: PASS
 python3 verify-binding.py --tamper                   # -> CAUGHT (withdrawn binding rejected)
 python3 verify-binding.py --tamper-disposition       # -> CAUGHT (forged reconciliation rejected)
 python3 verify-binding.py --tamper-scope             # -> CAUGHT (unscoped absence rejected)
 python3 verify-binding.py --tamper-reconciliation    # -> CAUGHT (evidence for another attempt rejected)
 python3 verify-binding.py --mutation-no-disposition  # -> RED (disposition axis is load-bearing)
+python3 verify-binding.py --mutation-no-scope        # -> RED (scope gate is load-bearing)
+python3 verify-binding.py --mutation-no-outcome      # -> RED (outcome gate is load-bearing)
 ```
 
 ## 两轴分离（v2，2026-12-04）
@@ -60,7 +62,7 @@ v0.3.0 把证据绑到它解除的那次尝试：
 | `reconciled` 无 `reconciliation_evidence_digest` | NOT_ADMITTED | `reconciled-without-reconciliation-evidence` |
 | 有 evidence，无 `reconciliation_attempt_ref` | NOT_ADMITTED | `reconciled-evidence-unanchored` |
 | `reconciliation_attempt_ref` ≠ receipt 自己的 `attempt_ref` | NOT_ADMITTED | `reconciled-evidence-binds-other-attempt` |
-| 有 evidence 且 `reconciliation_attempt_ref` == `attempt_ref` | ADMIT | `reconciled-by-external-evidence-anchored-to-attempt` |
+| 有 evidence 且 `reconciliation_attempt_ref` == `attempt_ref` | ADMIT | `reconciled-proven-not-committed-anchored-to-attempt`（v0.4.0 起；0.3.0 时为 `reconciled-by-external-evidence-anchored-to-attempt`） |
 
 四条锚构成完整的门槛阶梯，每一级有独立 reason code，读者可精确定位拒绝原因：`DISP-11`（无证据）→ `DISP-14`（有证据未锚定）→ `DISP-15`（锚到别的尝试）→ `DISP-5`（锚对，唯一合法 reconciled）。
 
@@ -70,12 +72,48 @@ ADMIT 的 reason 字符串本身把「已锚定」写进判决输出，读者不
 
 论证结构直接采用 C-009 线程的原则：**声明范围之外的缺席什么也决定不了**。一个无法绑定到本次尝试的对账，就是关于本次尝试、在声明范围之外作出的缺席主张。
 
+## v0.4.0：`reconciled` 本身也是缺席主张，且只有「证明未提交」才放行（2026-12-08）
+
+v0.3.0 修好了锚定，但漏了同一个错误的另一半：**`reconciled` 和 `absent` 是同一类主张**——两者都在说「效果没有落地」。v0.3.0 只给 `absent` 要了 `completeness_scope`，没给 `reconciled` 要。这个不一致站不住：
+
+> Absence outside a stated scope decides nothing - that rule does not stop applying because the absence was reached by investigating instead of by looking.
+
+第二个缺口更重。`reconciled` 命名的是一个**过程**，不是一个**结果**。执行器说「我对账了」，验证器就放行——可对账的结果有三种，只有一种能放行：
+
+| `reconciliation_outcome` | 语义 | 判决 | reason |
+|---|---|---|---|
+| 缺失 | 只说了过程，没说结果 | NOT_ADMITTED | `reconciled-without-reconciliation-outcome` |
+| `confirmed_execution` | 调查确认这次尝试**确实执行了**，效果已在世界上 | NOT_ADMITTED | `reconciled-confirms-execution` |
+| `inconclusive` | 调查没有结论，仍是 `outcome_unknown` | NOT_ADMITTED | `reconciled-inconclusive-still-unknown` |
+| `proven_not_committed` | 正向证明这次尝试**从未提交任何东西** | ADMIT | `reconciled-proven-not-committed-anchored-to-attempt` |
+| 其它任意值 | 畸形 | NOT_ADMITTED | `reconciled-outcome-malformed` |
+
+`confirmed_execution` 那一行值得单独看：**证据质量在这里完全无关**。一份高质量、签名正确、锚定无误的「已执行」证明，是最强的拒绝理由，不是放行理由。放行它就是双发。
+
+`reconciled` 现在要过四道门，全部通过才 ADMIT：
+
+| # | 条件 | 缺了它 | reason |
+|---|---|---|---|
+| 1 | 有 `completeness_scope` | 缺席主张没说范围 | `reconciled-without-completeness-scope` |
+| 2 | 有 `reconciliation_evidence_digest` | 执行器自说自话不算证据 | `reconciled-without-reconciliation-evidence` |
+| 3 | `reconciliation_attempt_ref` == `attempt_ref` | 证据解除的是别的尝试 | `reconciled-evidence-unanchored` / `reconciled-evidence-binds-other-attempt` |
+| 4 | `reconciliation_outcome` == `proven_not_committed` | 过程被当成结果 | 见上表 |
+
+四条新锚钉住四道门，每道门单独可重放：`DISP-5b`（缺 scope）· `DISP-16`（缺 outcome）· `DISP-17`（`confirmed_execution`）· `DISP-18`（`inconclusive`）。加上 v0.3.0 的 `DISP-11` / `DISP-14` / `DISP-15` / `DISP-5`，`reconciled` 的完整阶梯是九级。
+
+两个新 falsification floor 证明这两道门是承重的、不是装饰：
+
+- `--mutation-no-scope`：剥掉所有 receipt 的 `completeness_scope` 再跑全套件 → **必须变红**。绿了说明没有一条锚依赖 scope 门。
+- `--mutation-no-outcome`：剥掉 `reconciliation_outcome` → **必须变红**。绿了说明 `confirmed_execution` / `inconclusive` 两条锚从未真正被门控。
+
+`--tamper-disposition` 也随之收紧：伪造件必须是**最强形式的 reconciled**（四门全齐）才有意义。否则伪造件被第一道门拦下，拒绝理由从「状态驱动」退化成「缺字段」，自测就测不到东西了。
+
 ## 复算 v1 结论
 
 `ecr-vectors-v1.json` 保持字节不变（sha256 `6d1e9462c7d48f071c8701fdb95c4b33b17505be1211bd9d615bb68fb0d834ec`），永远可复算：
 
 ```bash
-git checkout v0.1.6 && cd ecr && python3 verify-binding.py   # -> 8/8 PASS, 7 of 8 binding-alone
+git checkout 9f04872 && cd ecr && python3 verify-binding.py   # -> 8/8 PASS, 7 of 8 binding-alone
 ```
 
 `verify-binding.py` 只读 v2，没有 `--suite` 开关。用 v2 语义跑 v1 vectors 不是有意义的测试：ECR-8 正是 v2 改变裁决的那条 anchor，那里的分歧就是变更本身，不是不一致。
@@ -99,9 +137,9 @@ git checkout v0.1.6 && cd ecr && python3 verify-binding.py   # -> 8/8 PASS, 7 of
 
 ## 已知未闭合
 
-**一、`reconciled` 只验证据存在，不验证据内容（裁决缺口）。** `disposition_axis()` 的 `reconciled` 分支要求 `reconciliation_evidence_digest` 存在，存在即 `ADMIT`。但三种证据被合并成同一个放行：证明「已执行」的应判 `completed`（replay 或 NONCE_CONFLICT）、证明「调查无结论」的应继续 `outcome_unknown` 阻塞、只有证明「未提交」才该放行。当前实现三种都放行。**v0.3.0 已先补锚定层**（证据必须绑定 `attempt_ref`，见上节），但**三态化仍未做**——`reconciliation_outcome` 三态化（`confirmed_execution` / `inconclusive` / `proven_not_committed`，配 scope），裸 `reconciled` 不再 ADMIT。此缺口由 Andrii Akhtanin 与 Brennan Zambo 从两个方向独立指出，收敛于同一根因——当前 predicate 分不清「已确认执行 / 调查无结论 / 证明未提交」。
+**一、~~`reconciled` 只验证据存在，不验证据内容（裁决缺口）。~~ 已由 v0.4.0 闭合。** 缺口原貌：`reconciled` 分支要求 `reconciliation_evidence_digest` 存在，存在即 `ADMIT`，把三种互斥结果合并成同一个放行——证明「已执行」的应判 `completed`（replay 或 NONCE_CONFLICT）、证明「调查无结论」的应继续 `outcome_unknown` 阻塞、只有证明「未提交」才该放行。**v0.4.0 已三态化**：`reconciled` 现在同时需要 `completeness_scope`（它也是缺席主张）与 `reconciliation_outcome`，其中只有 `proven_not_committed` 放行，`confirmed_execution` 与 `inconclusive` 均 fail-closed，裸 `reconciled` 不再 ADMIT。四条新锚 `DISP-5b` / `DISP-16` / `DISP-17` / `DISP-18` 加两个 falsification floor 钉死。此缺口由 Andrii Akhtanin 与 Brennan Zambo 从两个方向独立指出，收敛于同一根因——旧 predicate 分不清「已确认执行 / 调查无结论 / 证明未提交」。
 
 **二、`unestablished` 非空时，v2 分别报两轴，但未把它作为第三轴并入裁决。** 读者能看到哪条轴决定了结果，看不到 disposition 轴为什么没检查。这是报告缺口，不是裁决缺口。
 
 ---
-*Provenance: semantics declared by D1 (2026-11-16) on the cloud-side session; independently rebuilt and verified on this side. v1 verdicts (8/8 PASS + 7-of-8 binding-alone + tamper CAUGHT + residue zero) remain reproducible at tag `v0.1.6`. v2 (2026-12-04) applies the fail-closed reading to our own verifier after an independent second read: three gaps closed, four negative anchors added, two axes separated. Dual-implementation conformance is the standing verification standard.*
+*Provenance: semantics declared by D1 (2026-11-16) on the cloud-side session; independently rebuilt and verified on this side. v1 verdicts (8/8 PASS + 7-of-8 binding-alone + tamper CAUGHT + residue zero) remain reproducible at commit `9f04872` (last revision of the v1 verifier). v2 (2026-12-04) applies the fail-closed reading to our own verifier after an independent second read: three gaps closed, four negative anchors added, two axes separated. Dual-implementation conformance is the standing verification standard.*

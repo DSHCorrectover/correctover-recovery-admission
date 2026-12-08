@@ -1,5 +1,148 @@
 # Changelog
 
+## 0.4.0 (2026-12-08) — three-way reconciliation outcome; `reconciled` is an absence claim
+
+Corpus revision `v0.4.0`. Scope: `ecr/` only. RA 576 suite and the shipped
+package are untouched.
+
+### The defect
+
+v0.3.0 anchored the reconciliation evidence to the attempt it discharges, but
+left two holes on the same predicate.
+
+**Hole 1 — `reconciled` never got the scope requirement that `absent` has.**
+Both states make the same claim: *the effect did not land*. v0.3.0 required
+`completeness_scope` for `absent` and not for `reconciled`. The rule does not
+weaken because the absence was reached by investigating instead of by looking:
+
+> Absence outside a stated scope decides nothing - that rule does not stop
+> applying because the absence was reached by investigating instead of by
+> looking.
+
+**Hole 2 — `reconciled` names a process, not a result.** The verifier admitted
+on the executor saying "I reconciled". A reconciliation has three possible
+findings and only one of them clears the way for a fresh attempt:
+
+| finding | what it means | correct verdict |
+|---|---|---|
+| `confirmed_execution` | the attempt did commit; the effect is in place | refuse — a fresh attempt double-fires |
+| `inconclusive` | the investigation reached nothing | refuse — still `outcome_unknown` under another label |
+| `proven_not_committed` | positive finding that nothing was committed | admit |
+
+The previous predicate could not tell these three apart, so it admitted all
+three. Evidence quality is irrelevant to the first row: a high-quality,
+correctly signed, properly anchored proof of execution is the *strongest*
+reason to refuse, not a reason to admit.
+
+### The change
+
+`reconciled` now passes four gates, in this order:
+
+1. `completeness_scope` present → else `reconciled-without-completeness-scope`
+2. `reconciliation_evidence_digest` present → else `reconciled-without-reconciliation-evidence`
+3. `reconciliation_attempt_ref` present and equal to the receipt's own
+   `attempt_ref` → else `reconciled-evidence-unanchored` /
+   `reconciled-evidence-binds-other-attempt`
+4. `reconciliation_outcome` present and equal to `proven_not_committed` → else
+   `reconciled-without-reconciliation-outcome` /
+   `reconciled-confirms-execution` /
+   `reconciled-inconclusive-still-unknown` /
+   `reconciled-outcome-malformed`
+
+The admitted reason string is now
+`reconciled-proven-not-committed-anchored-to-attempt`, so the verdict output
+itself states which finding cleared the gate. The v0.3.0 string
+`reconciled-by-external-evidence-anchored-to-attempt` is superseded — it was
+accurate about anchoring and silent about outcome, which is exactly the defect.
+
+### Anchors
+
+Four new disposition vectors, each pinning one gate, each a single-variable
+change against `DISP-5`:
+
+| anchor | change from `DISP-5` | expected | reason |
+|---|---|---|---|
+| `DISP-5b` | drop `completeness_scope` | OUT_OF_SCOPE | `reconciled-without-completeness-scope` |
+| `DISP-16` | drop `reconciliation_outcome` | OUT_OF_SCOPE | `reconciled-without-reconciliation-outcome` |
+| `DISP-17` | outcome = `confirmed_execution` | OUT_OF_SCOPE | `reconciled-confirms-execution` |
+| `DISP-18` | outcome = `inconclusive` | OUT_OF_SCOPE | `reconciled-inconclusive-still-unknown` |
+
+`DISP-11` / `DISP-14` / `DISP-15` were completed with `completeness_scope` and
+`reconciliation_outcome: proven_not_committed` so each still isolates exactly
+one missing layer. `DISP-1`'s `reason_code` was corrected to
+`fresh-attempt-absent-in-scope` to match what the code actually returns; the
+verdict was always right, the label was not, and `verify()` only compares
+verdicts, so nothing caught it. Total: 15 → 19 disposition vectors.
+
+### Self-tests
+
+Two new falsification floors, both required to go red:
+
+- `--mutation-no-scope` strips `completeness_scope` from every receipt before
+  the axis sees it → suite must go **RED**. If it stays green, no anchor
+  depends on the scope gate and the gate is decorative.
+- `--mutation-no-outcome` strips `reconciliation_outcome` → suite must go
+  **RED**. If it stays green, `confirmed_execution` and `inconclusive` were
+  never actually gated.
+
+Both floors patch `disposition_axis` itself rather than rebinding a name the
+code does not read. An earlier draft of `--mutation-no-scope` assigned a local
+`disposition_allows` that nothing called: it reported "STILL GREEN (BAD)"
+while in fact being a no-op, not a failing test. A falsification floor that
+does not reach the code under test is worse than no floor.
+
+`--tamper-disposition` was also tightened: the forged receipt must now be the
+*strongest* form of `reconciled` (all four gates satisfied). Otherwise the
+forgery is rejected by gate 1 and the rejection reason silently shifts from
+"state-driven" to "missing field" — the test would pass while measuring nothing.
+
+### Regression
+
+- `ecr/verify-binding.py`: **8/8 binding + 19/19 disposition, STATUS: PASS, exit 0**
+- `--tamper` CAUGHT · `--tamper-disposition` CAUGHT · `--tamper-scope` CAUGHT ·
+  `--tamper-reconciliation` CAUGHT
+- `--mutation-no-disposition` RED · `--mutation-no-scope` RED ·
+  `--mutation-no-outcome` RED
+
+### Provenance repairs (found while landing this revision)
+
+Two defects in the frozen v1 layer, both caught by checking rather than by
+assuming.
+
+**1. The frozen v1 file had been rewritten.** `ecr/README.md` states that
+`ecr-vectors-v1.json` is byte-frozen at sha256
+`6d1e9462c7d48f071c8701fdb95c4b33b17505be1211bd9d615bb68fb0d834ec`. It was
+not: an intervening revision (`59dd2cc`) had reformatted the file (1-space to
+2-space indent), rewritten the suite `note` to describe v2 semantics, and added
+`executor_disposition: absent` plus `completeness_scope: declared` to `ECR-8`.
+The verdicts did not change — `ECR-8` is still `IN_SCOPE` /
+`authority-unchanged` — but the file no longer hashed to the value the
+documentation promised, and a frozen layer had acquired fields from the layer
+above it. Both are provenance breaks regardless of whether any verdict moved.
+
+Restored to the `5e8fe2e` bytes. The file hashes to `6d1e9462...` again and the
+documentation claim is true again. A frozen layer means frozen: if v2 semantics
+need to be expressed, they belong in `ecr-vectors-v2.json`, which is exactly
+where the four new anchors went.
+
+**2. The reproduction coordinate did not exist.** Four places told the reader to
+`check out tag v0.1.6`. No such tag exists, locally or on the remote. Anyone
+following that instruction would have failed at the first command, on a claim
+about our own reproducibility.
+
+Replaced with `9f04872` — the last revision of the v1 verifier, verified by
+running it: `7 of 8 anchors are decided by recovery binding alone`,
+`STATUS: PASS`. The coordinate is now a commit that exists and that has been
+executed, not a tag that was never created.
+
+### Closes
+
+The "Still open" item from 0.3.0 — the three-way split of `reconciled` — is
+closed by this revision. `ecr/README.md` "已知未闭合 一" is marked closed
+accordingly.
+
+---
+
 ## 0.3.0 (2026-12-08) — reconciliation evidence anchored to the attempt it discharges
 
 Corpus revision `v0.3.0`. Scope: `ecr/` only. RA 576 suite and the shipped
@@ -52,13 +195,19 @@ layer only; the predicate still cannot tell a completed attempt from an
 inconclusive investigation from a proven non-commit. See `ecr/README.md`
 "已知未闭合".
 
+**Closed by 0.4.0** — the three-way split is in, together with the
+`completeness_scope` requirement that `reconciled` was missing. See the 0.4.0
+entry above.
+
 ### Reading note for anyone citing v1
 
 v1 and v2 agree on every binding verdict, including ECR-8 = IN_SCOPE. The
 difference between v1 and v2 is not a verdict change but an admission-threshold
 change: in v1 `DISP-1` was admitted without `completeness_scope` and `DISP-5`
 without any evidence. Replaying v1 vectors under v2 or v0.3.0 semantics is not
-a meaningful test. To reproduce v1 verdicts, check out tag `v0.1.6`.
+a meaningful test. To reproduce v1 verdicts, check out commit `9f04872` (the last revision of the
+v1 verifier) and run it against `ecr-vectors-v1.json` as it stands at that
+commit.
 
 ---
 
@@ -252,7 +401,7 @@ checks load-bearing — delete a check and the suite must go red:
 
 `ecr/ecr-vectors-v1.json` is byte-unchanged (sha256
 `6d1e9462c7d48f071c8701fdb95c4b33b17505be1211bd9d615bb68fb0d834ec`). v1 verdicts
-remain reproducible at tag `v0.1.6` with the verifier as it stood then.
+remain reproducible at commit `9f04872` with the verifier as it stood then.
 `verify-binding.py` reads v2 only; there is no `--suite` switch, because
 replaying v1 vectors under v2 semantics is not a meaningful test — ECR-8 is
 precisely the anchor whose verdict v2 changes.

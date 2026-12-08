@@ -19,8 +19,10 @@ Six executor dispositions (normative):
                   reconciliation required before any further attempt
   completed       result persisted; same request_digest = replay, same nonce
                   with different digest = NONCE_CONFLICT; both refuse
-  reconciled      outcome_unknown resolved by external evidence; admits a
-                  fresh attempt
+  reconciled      outcome_unknown resolved by external evidence, AND that
+                  evidence positively establishes the attempt committed
+                  nothing (reconciliation_outcome == proven_not_committed);
+                  only then does it admit a fresh attempt
 
 TWO AXES, SEPARATE VERDICTS (v2, 2026-12-04)
 ---------------------------------------------
@@ -49,6 +51,12 @@ Fail-closed rules on the disposition axis (v2)
                                   -> NOT_ADMITTED (an absence claim is
                                      single-authoritative-store scoped and must
                                      say so on the record)
+  reconciled without completeness_scope
+                                  -> NOT_ADMITTED (v0.4.0: a reconciliation is
+                                     itself an absence claim - "the effect did
+                                     not land" - so it needs the same stated
+                                     scope as `absent`. Absence outside a stated
+                                     scope decides nothing.)
   reconciled without reconciliation_evidence_digest
                                   -> NOT_ADMITTED (the executor's own say-so is
                                      not external evidence)
@@ -61,6 +69,19 @@ Fail-closed rules on the disposition axis (v2)
                                      unanchored reconciliation is an absence claim
                                      about this attempt made outside a stated
                                      scope - it decides nothing.)
+  reconciled without reconciliation_outcome
+                                  -> NOT_ADMITTED (v0.4.0: "reconciled" is not an
+                                     outcome. The record must say WHICH outcome
+                                     the investigation reached.)
+  reconciled_outcome == confirmed_execution
+                                  -> NOT_ADMITTED (the attempt did commit; the
+                                     effect is in place and a fresh attempt
+                                     would double-fire it)
+  reconciled_outcome == inconclusive
+                                  -> NOT_ADMITTED (still unknown; an inconclusive
+                                     investigation resolves nothing)
+  reconciled_outcome not one of the three
+                                  -> NOT_ADMITTED (fail-closed on malformed)
   claimed / in_progress without owner_alive=true
                                   -> NOT_ADMITTED
   outcome_unknown without owner_alive=false
@@ -89,10 +110,18 @@ Run:  python3 verify-binding.py                    -> full suite (v2 vectors)
                  record; the disposition axis MUST then refuse to flip it
       python3 verify-binding.py --tamper-scope
               -> drop DISP-1's completeness_scope; the absence claim must fall
+      python3 verify-binding.py --tamper-reconciliation
+              -> re-point DISP-5's evidence at another attempt; the anchor must
+                 fall closed
       python3 verify-binding.py --mutation-no-disposition
               -> disable the disposition axis entirely; the disposition suite
                  MUST then fail. (Mutation self-test: deleting the code under
                  test must turn the suite red.)
+      python3 verify-binding.py --mutation-no-scope
+              -> strip completeness_scope from every receipt before the axis
+                 sees it; the suite MUST go red (the scope gate is load-bearing)
+      python3 verify-binding.py --mutation-no-outcome
+              -> strip reconciliation_outcome likewise; the suite MUST go red
 Exit 0 = agreement (or mutation caught), 1 = any disagreement / missed mutation.
 """
 import json, sys, os
@@ -199,6 +228,13 @@ def disposition_axis(r):
         return "ADMIT", "fresh-attempt-absent-in-scope"
 
     if state == "reconciled":
+        # v0.4.0: a reconciliation is itself an absence claim ("the effect did
+        # not land"), so it needs the same stated scope as `absent`. Absence
+        # outside a stated scope decides nothing - that rule does not stop
+        # applying because the absence was reached by investigating instead of
+        # by looking.
+        if not r.get("completeness_scope"):
+            return "NOT_ADMITTED", "reconciled-without-completeness-scope"
         # outcome_unknown was resolved by external evidence. The executor
         # asserting "reconciled" is not that evidence.
         if not r.get("reconciliation_evidence_digest"):
@@ -215,7 +251,23 @@ def disposition_axis(r):
             return "NOT_ADMITTED", "reconciled-evidence-unanchored"
         if anchor != r.get("attempt_ref"):
             return "NOT_ADMITTED", "reconciled-evidence-binds-other-attempt"
-        return "ADMIT", "reconciled-by-external-evidence-anchored-to-attempt"
+        # v0.4.0 three-way outcome. "Reconciled" names a process, not a result.
+        # Evidence that the attempt DID execute leaves the effect in place, and
+        # an inconclusive investigation leaves it unknown; neither clears the
+        # way for a second attempt. Only a positive finding that nothing was
+        # committed does. This is the closure of the gap the 0.3.0 changelog
+        # left open: before this, the predicate could not tell a completed
+        # attempt from an inconclusive investigation from a proven non-commit.
+        outcome = r.get("reconciliation_outcome")
+        if not outcome:
+            return "NOT_ADMITTED", "reconciled-without-reconciliation-outcome"
+        if outcome == "confirmed_execution":
+            return "NOT_ADMITTED", "reconciled-confirms-execution"
+        if outcome == "inconclusive":
+            return "NOT_ADMITTED", "reconciled-inconclusive-still-unknown"
+        if outcome != "proven_not_committed":
+            return "NOT_ADMITTED", "reconciled-outcome-malformed"
+        return "ADMIT", "reconciled-proven-not-committed-anchored-to-attempt"
 
     if state in ("claimed", "in_progress", "outcome_unknown"):
         # Liveness must be on the record and must agree with the state.
@@ -291,7 +343,6 @@ def run_suite(name, vectors):
 
 
 def main(argv=None):
-    global disposition_allows
     argv = sys.argv if argv is None else argv
     data = json.load(open(VEC, encoding="utf-8"))
     anchors = data["vectors"]
@@ -320,7 +371,9 @@ def main(argv=None):
                                  executor_disposition="reconciled",
                                  reconciliation_evidence_digest="sha256:" + "0" * 64,
                                  attempt_ref="attempt:disp3-tampered",
-                                 reconciliation_attempt_ref="attempt:disp3-tampered")
+                                 reconciliation_attempt_ref="attempt:disp3-tampered",
+                                 completeness_scope="single-authoritative-store:executor-ledger-host-a",
+                                 reconciliation_outcome="proven_not_committed")
         mutated = [victim] + [d for i, d in enumerate(disp_vectors) if i != idx]
         agree, _ = verify(mutated)
         caught = agree < len(mutated)
@@ -371,16 +424,35 @@ def main(argv=None):
         sys.exit(0 if red else 1)
 
     if "--mutation-no-scope" in argv:
-        # Self-test of the v2 scope gate: with the completeness_scope /
-        # reconciliation_outcome conditions disabled, absent/reconciled admit
-        # unconditionally, so DISP-1b/DISP-5b flip to IN_SCOPE against their
-        # OUT_OF_SCOPE expectation; the suite MUST go red.
-        def _no_scope(disp, r):
-            return disp in ("absent", "reconciled")
-        disposition_allows = _no_scope
+        # Falsification floor for the scope gate: strip completeness_scope from
+        # every receipt before the axis sees it. If the suite stays green, the
+        # gate is decorative - no anchor ever depended on it.
+        orig = disposition_axis
+
+        def _no_scope(r):
+            return orig({k: v for k, v in r.items() if k != "completeness_scope"})
+
+        globals()["disposition_axis"] = _no_scope
         agree, total = verify(disp_vectors)
         red = agree < total
-        print(f"mutation-no-scope: suite {'RED (scope gate is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the gate)'}")
+        print(f"mutation-no-scope: suite "
+              f"{'RED (scope gate is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the gate)'}")
+        sys.exit(0 if red else 1)
+
+    if "--mutation-no-outcome" in argv:
+        # Falsification floor for the three-way outcome gate: strip
+        # reconciliation_outcome. If the confirmed_execution / inconclusive
+        # anchors stay green, the gate never gated anything.
+        orig = disposition_axis
+
+        def _no_outcome(r):
+            return orig({k: v for k, v in r.items() if k != "reconciliation_outcome"})
+
+        globals()["disposition_axis"] = _no_outcome
+        agree, total = verify(disp_vectors)
+        red = agree < total
+        print(f"mutation-no-outcome: suite "
+              f"{'RED (outcome gate is load-bearing)' if red else 'STILL GREEN (BAD - suite does not test the gate)'}")
         sys.exit(0 if red else 1)
 
     ok = True
