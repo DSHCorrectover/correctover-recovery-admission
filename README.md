@@ -108,6 +108,17 @@ trust us — every claim in this repo is replayable from your own machine.
 
 Code: Apache-2.0 · Vector data: [CC0 1.0](DATA-LICENSE.md)
 
+## ECR vector suite: release history
+
+The ECR disposition suite evolves by tags, each pinning one semantics step;
+external replayers should always check out the newest tag:
+
+- **v0.2.0** (`fcecf75`) — two-axis verifier; fail-closed reading applied to our own suite.
+- **v0.3.0** (`5e8fe2e`) — reconciliation evidence anchored to the attempt it discharges (evidence from attempt A no longer admits a claim about attempt B).
+- **v0.4.0** (`c16ffc3`) — three-way `reconciliation_outcome`: only `proven_not_committed` admits a fresh attempt; `confirmed_execution` and `inconclusive` fail closed. `reconciled` is an absence claim behind four gates (scope / evidence / anchor / outcome).
+
+Full defect narratives per revision: [CHANGELOG.md](CHANGELOG.md).
+
 ## Reproduction challenge
 
 If you can refute any anchor — a verdict that is semantically wrong, a reason
