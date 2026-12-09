@@ -1,5 +1,7 @@
 # Correctover Recovery Admission
 
+> 🎯 **[Battlefield record](https://correctover-api.pages.dev/battlefield)** — independent, reproducible verification results against upstream projects. Every claim carries its evidence anchor; replay everything, trust nothing.
+
 
 [**Commercial verification engagements — independent verification with a court-ready dossier**](https://dshcorrectover.github.io/correctover-recovery-admission/services.html) · [![Sponsor](https://img.shields.io/badge/Sponsor-Correctover-blue)](https://github.com/sponsors/DSHCorrectover)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24280454-blue)](https://doi.org/10.5281/zenodo.24280454)
