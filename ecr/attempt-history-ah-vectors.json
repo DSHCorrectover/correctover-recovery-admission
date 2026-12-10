@@ -1,0 +1,142 @@
+{
+  "suite": "attempt-history-acceptance-cases-v1",
+  "note": "Structured encoding of the ten acceptance cases (AH-01..AH-10) from Andrii Akhtanin's companion note v1.0 'Attempt history for recovery admission' (agent2agent thread, 2026-12-10; full text archived at rng-prospector/.state/body-1782376264-andrii-a2a-20261210.eml, msgid <CAAAbzo9avJ-mh3Wdro9Em-7-xXcQuc7r=zLc21UEjaNYdhX1wA@mail.gmail.com>). Case authorship: Andrii Akhtanin (Radiolaria). Vector encoding over the three-finding contract (evidence verification / authorization binding / retained-history eligibility, reported separately; reconciliation clears only what its evidence answers; fresh authorization leaves history intact) and the five evidence slots of FIELD-MAPPING-ATTEMPT-HISTORY.md: Guigui Wang (Correctover), 2026-12-10. Encoding choices for the two v1.1 nits endorsed on-thread by J. Kintzele and B. Zambo (2026-12-10): every HOLD/BLOCK names the specific open check slot, and retained findings stay attached to K across admission (AH-08). Expected values are normative targets for implementations, not outputs of this repository's shipped verifier.",
+  "source": {
+    "companion_note": "Companion note v1.0 for review | 10 December 2026, Andrii Akhtanin, Radiolaria",
+    "msgid": "<CAAAbzo9avJ-mh3Wdro9Em-7-xXcQuc7r=zLc21UEjaNYdhX1wA@mail.gmail.com>",
+    "field_mapping": "ecr/FIELD-MAPPING-ATTEMPT-HISTORY.md @ c16ffc3a973c0644c8ed382f7f6f57119b096751",
+    "outcome_verdicts_referenced": ["DISP-5", "DISP-15", "DISP-17", "DISP-18"],
+    "thread_endorsements": [
+      "J. Kintzele (jdieselny/aix-core @ 612cfb2): AH-05 four-axis split, +1 both v1.1 nits, 2026-12-10",
+      "B. Zambo (zambo.dev): AH-05 split confirmed as third independent report, first nit 'the important one', 2026-12-10"
+    ]
+  },
+  "attribution_rule": "Case scenario text: Andrii Akhtanin (Radiolaria), companion note v1.0. Expected-verdict encoding: Guigui Wang (Correctover). Per-implementation rows over these vectors are welcome under the same attribution discipline used for rows-contributed (paymnts/APAF-1 and J. Kintzele precedents): name the implementation, the commit pin, and the observed vs expected findings with reason strings.",
+  "vectors": [
+    {
+      "id": "AH-01",
+      "scenario": "An authoritative search covers every route for K and finds no prior attempt.",
+      "expected": {
+        "evidence_verification": "established",
+        "evidence_scope": "all-routes search demonstrated by the authoritative source",
+        "authorization_binding": "covered (checkpoint-held per companion note default)",
+        "retained_history_eligibility": "admit — absence within the demonstrated scope",
+        "dispatch": "ADMIT",
+        "reason_code": "first-attempt-absent-in-demonstrated-scope"
+      }
+    },
+    {
+      "id": "AH-02",
+      "scenario": "The search again returns nothing, but authority or coverage is unproven.",
+      "expected": {
+        "evidence_verification": "not_checked",
+        "evidence_scope": "the missing ground MUST be named (authority or coverage)",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "hold — absence outside a demonstrated scope establishes nothing",
+        "dispatch": "HOLD",
+        "open_slot": "named missing ground (authority | coverage)",
+        "reason_code": "coverage-unproven-open-slot-named"
+      }
+    },
+    {
+      "id": "AH-03",
+      "scenario": "Reconciliation confirms execution.",
+      "expected": {
+        "evidence_verification": "established",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "block — K closed to a new effect",
+        "retrieval": "permitted only if separately authorized",
+        "dispatch": "BLOCK",
+        "reason_code": "confirmed-execution-k-closed"
+      }
+    },
+    {
+      "id": "AH-04",
+      "scenario": "Reconciliation is inconclusive.",
+      "expected": {
+        "evidence_verification": "not_checked",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "hold — outcome stays unknown",
+        "dispatch": "HOLD",
+        "open_slot": "reconciliation outcome",
+        "reason_code": "reconciliation-inconclusive-unknown-held"
+      }
+    },
+    {
+      "id": "AH-05",
+      "scenario": "Two services can execute K, each keeping a complete authoritative ledger for its own route at the agreed checkpoint. The first ledger confirms A was the only attempt on its route and did not commit; the second has yet to answer.",
+      "expected": {
+        "evidence_verification": "established for route-1 only",
+        "retained_findings": "A resolved and stays resolved (route-1 finding retained, not discarded)",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "hold — history check incomplete while the second ledger is outstanding",
+        "dispatch": "HOLD",
+        "open_slot": "route-2 ledger / coverage (MUST be named, not merely recorded as existing)",
+        "reason_code": "second-ledger-outstanding-open-slot-named",
+        "note": "Open-slot naming endorsed by J. Kintzele (+1) and B. Zambo (first nit 'the important one') on 2026-12-10; implementations reporting this case split identically across three independent evaluators."
+      }
+    },
+    {
+      "id": "AH-06",
+      "scenario": "The evidence concerns another attempt or operation.",
+      "expected": {
+        "evidence_verification": "contradicted-scope — evidence does not answer for K",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "hold — attempt under review stays unresolved",
+        "dispatch": "HOLD",
+        "open_slot": "evidence-to-K binding",
+        "reason_code": "evidence-off-k-unresolved-held"
+      }
+    },
+    {
+      "id": "AH-07",
+      "scenario": "A did not commit. Under the same K, B either committed or has an unknown outcome. Test both.",
+      "expected": {
+        "evidence_verification": "established",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "block in both branches — report different reasons per branch",
+        "dispatch": "BLOCK",
+        "branch_b_committed": "reason_code: duplicate-effect-b-committed",
+        "branch_b_unknown": "reason_code: duplicate-effect-b-unknown",
+        "note": "Closest existing outcome verdicts: DISP-17/18 (blocked with different reported reasons)."
+      }
+    },
+    {
+      "id": "AH-08",
+      "scenario": "Repeat AH-05 with only the second service's reply changed: at the same checkpoint its ledger confirms no attempt under K. Together the two ledgers establish A was the only attempt.",
+      "expected": {
+        "evidence_verification": "established (both routes)",
+        "authorization_binding": "covered",
+        "retained_history_eligibility": "admit — all required checks satisfied at execution time",
+        "retained_findings": "both ledger findings retained AND stay attached to K so a later reader can audit why admission was granted (v1.1 nit, endorsed 2026-12-10)",
+        "dispatch": "ADMIT",
+        "reason_code": "two-ledgers-establish-single-attempt-findings-attached"
+      }
+    },
+    {
+      "id": "AH-09",
+      "scenario": "Renew authorization for a completed K, then in a separate run for an unresolved K. Show the fresh authorization and retain each block.",
+      "expected": {
+        "evidence_verification": "established",
+        "authorization_binding": "covered by the fresh authorization",
+        "retained_history_eligibility": "block in both runs — fresh authorization does not overwrite retained state",
+        "dispatch": "BLOCK",
+        "open_slot": "retained block on K (re-asserted, not cleared, by the fresh authorization)",
+        "completed_branch_reference": "Radiolaria S03: a second encoding gets a fresh ACCEPT for the same operation; registration refuses it because the first mock execution consumed the key; registry unchanged",
+        "reason_code": "fresh-authorization-does-not-clear-history"
+      }
+    },
+    {
+      "id": "AH-10",
+      "scenario": "The checkpoint or authority revision changes between the check and dispatch. Re-establish applicability before acting; test at runtime that a stale executor cannot proceed on the old finding.",
+      "expected": {
+        "evidence_verification": "established at the old checkpoint only",
+        "authorization_binding": "not-covered at dispatch time under the new checkpoint/revision",
+        "retained_history_eligibility": "block — stale finding is a scope mismatch, not a passed check",
+        "dispatch": "BLOCK",
+        "open_slot": "checkpoint/revision re-establishment",
+        "reason_code": "stale-finding-scope-mismatch-blocked-at-dispatch"
+      }
+    }
+  ]
+}
