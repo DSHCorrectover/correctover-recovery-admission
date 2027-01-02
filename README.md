@@ -128,3 +128,7 @@ code that mislabels reality — open an issue with the anchor id and your
 reasoning. Verified refutations are credit-worthy: we will publish them in the
 suite's changelog with your attribution. Independent reproduction reports are
 welcome and will be linked from this README.
+
+## Work with us
+
+Independent verification services and data subscriptions: [Buy Sheet](https://correctover.pages.dev/buy-sheet).
